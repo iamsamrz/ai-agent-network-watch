@@ -7,9 +7,11 @@ import re
 import sqlite3
 from pathlib import Path
 import sys
+from threading import Lock
 
 from ai_agent_network_watch import evaluate, read_policy, render_report, timestamp
 from network_watch_dashboard.live import LiveMonitor
+from network_watch_dashboard.languages import PROGRAMS, run_language
 
 ROOT = Path(__file__).resolve().parent
 SAMPLES = ROOT / "samples"
@@ -29,9 +31,39 @@ def replay(sample):
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
+    @property
+    def local_host(self):
+        return f"127.0.0.1:{self.server.server_port}"
+
+    def do_POST(self):
+        if self.headers.get("Host") != self.local_host or self.headers.get("Origin") != f"http://{self.local_host}":
+            self.send_error(403, "Run examples from the local dashboard")
+            return
+        name = self.path.removeprefix("/api/language/")
+        if self.path != f"/api/language/{name}" or name not in PROGRAMS:
+            self.send_error(404)
+            return
+        if self.headers.get("Content-Length") not in (None, "0") or self.headers.get("Transfer-Encoding"):
+            self.send_error(400, "Example requests take no input")
+            return
+        if not self.server.language_lock.acquire(blocking=False):
+            self.send_error(409, "Another language example is running")
+            return
+        try:
+            data, report = run_language(name)
+            self.server.language_reports[name] = report
+            data["download"] = f"/api/language/{name}.md"
+            self.respond(json.dumps(data).encode(), "application/json; charset=utf-8")
+        except (OSError, ValueError) as error:
+            self.respond(
+                json.dumps({"error": str(error)}).encode(),
+                "application/json; charset=utf-8", status=422,
+            )
+        finally:
+            self.server.language_lock.release()
+
     def do_GET(self):
-        expected_host = f"127.0.0.1:{self.server.server_port}"
-        if self.headers.get("Host") != expected_host:
+        if self.headers.get("Host") != self.local_host:
             self.send_error(400, "Use the displayed loopback address")
             return
         filename = None
@@ -52,6 +84,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
             filename = "healthy-replay.md" if sample == "healthy" else f"{sample}.md"
             _, findings = replay(sample)
             payload = render_report(findings, REPLAY_TIME).encode("utf-8")
+        elif self.path.startswith("/api/language/") and self.path.endswith(".md"):
+            name = self.path[len("/api/language/"):-3]
+            report = getattr(self.server, "language_reports", {}).get(name)
+            if report is None:
+                self.send_error(404)
+                return
+            filename = f"{name}-example.md"
+            content_type = "text/markdown; charset=utf-8"
+            payload = report.encode()
         else:
             monitor = getattr(self.server, "monitor", None)
             incident = re.fullmatch(r"/api/incidents/([1-9][0-9]{0,17})\.md", self.path)
@@ -73,7 +114,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             else:
                 self.send_error(404)
                 return
-        self.send_response(200)
+        self.respond(payload, content_type, filename)
+
+    def respond(self, payload, content_type, filename=None, status=200):
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
@@ -111,6 +155,8 @@ def main(argv):
         )
         with ThreadingHTTPServer(("127.0.0.1", args.port), DashboardHandler) as server, monitor or nullcontext():
             server.monitor = monitor
+            server.language_lock = Lock()
+            server.language_reports = {}
             print(f"Dashboard: http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

@@ -87,3 +87,5 @@ button:disabled { opacity: .55; cursor: wait; }
 #live-count, #incident-list a { color: var(--mint); }
 #incident-list { max-height: 26rem; overflow: auto; }
 #incident-list a { display: inline-block; margin-top: .4rem; }
+
+.language-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; }

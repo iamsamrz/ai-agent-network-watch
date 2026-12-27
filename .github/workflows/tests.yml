@@ -87,6 +87,13 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y flex default-jdk-headless
           sh tests/check_languages.sh "$RUNNER_TEMP/watch-venv/bin/ai-agent-network-watch"
+      - name: Verify the installed dashboard language selector in Chromium
+        run: |
+          "$RUNNER_TEMP/watch-venv/bin/python" -m pip install playwright
+          "$RUNNER_TEMP/watch-venv/bin/python" -m playwright install chromium
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/watch-venv/bin/python" "$GITHUB_WORKSPACE/tests/check_dashboard_languages.py" \
+            "$RUNNER_TEMP/watch-venv/bin/ai-agent-network-watch"
       - name: Upload distributions
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

@@ -10,7 +10,7 @@ then install it in your virtual environment. The archive on the same release
 page contains the fictional sample files in `examples/`.
 
 ```sh
-python -m pip install ./ai_agent_network_watch-1.5.0-py3-none-any.whl
+python -m pip install ./ai_agent_network_watch-1.6.0-py3-none-any.whl
 ai-agent-network-watch --help
 ```
 
@@ -107,6 +107,13 @@ output snapshot. Records use these exact shapes:
 For long-running producers, flush each record and send a periodic heartbeat.
 The recorder exits with status 2 on invalid input and keeps the last snapshot
 successfully written. Network events store only the destination hostname.
+
+In the dashboard, choose **Language example** and select **Run language
+example**. The local dashboard runs the chosen bundled example and shows its
+two expected findings in the replay panels, with an optional Markdown download.
+Install the tools for the options you want to run: `sh` for Linux shell,
+`javac` and `java` for Java, `c++` for C++, and `flex` and `cc` for Lex/Flex.
+Each run uses an isolated temporary directory and fictional audit inputs.
 
 The source archive includes four producers in `examples/multilanguage/`. From
 that directory, choose a sample and pipe it into the recorder. The examples
