@@ -1,5 +1,6 @@
 """Verify live collection, Chromium downloads, and persistence across container replacement."""
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -217,6 +218,70 @@ with sqlite3.connect('/data/watch.sqlite3') as db:
     print("Data protection: both apps' fictional secrets were absent from SQLite, timeline, and all downloads. "
           "Configured retention removed four aged events and left four recent events and their exports available.")
 
+
+def check_policy_history(compose, browser, directory):
+    os.environ["WATCH_COLLECTOR_RETENTION_SECONDS"] = "3600"
+    compose("up", "-d", "--force-recreate", "--no-build", "watch")
+    wait_for_collector()
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    start, end = now - timedelta(minutes=11), now - timedelta(minutes=9)
+    seed = """
+import sqlite3
+import sys
+
+historical_at, boundary, recent_at = sys.argv[1:]
+rows = [
+    ('inventory-app', 'history-new', 'tool_call', 'inventory.read', 'allowed', historical_at),
+    ('inventory-app', 'history-cleared', 'egress', 'unapproved.example.invalid', 'blocked', historical_at),
+    ('inventory-app', 'history-unchanged', 'guardrail', 'guard.demo', 'blocked', historical_at),
+    ('change-review-app', 'history-other-app', 'tool_call', 'change.apply', 'blocked', historical_at),
+    ('inventory-app', 'history-end-boundary', 'guardrail', 'guard.demo', 'blocked', boundary),
+]
+rows.extend(('inventory-app', f'history-noise-{i}', 'tool_call', 'inventory.read',
+             'allowed', recent_at) for i in range(101))
+with sqlite3.connect('/data/watch.sqlite3') as db:
+    db.executemany(
+        "INSERT INTO collected_event(app,event_id,kind,target,outcome,received_at,request_id) "
+        "VALUES (?,?,?,?,?,?,'historical-policy-demo')", rows
+    )
+    db.execute("UPDATE collector_sequence SET last_id = (SELECT max(id) FROM collected_event)")
+"""
+    compose("exec", "-T", "watch", "python", "-c", seed,
+            (now - timedelta(minutes=10)).isoformat(), end.isoformat(), now.isoformat())
+    with urlopen(f"{URL}/api/collector/timeline", timeout=10) as response:
+        latest = json.load(response)["events"]
+    assert len(latest) == 100 and all(event["event_id"].startswith("history-noise-") for event in latest)
+
+    page = browser.new_page()
+    page.goto(URL)
+    lab = page.get_by_role("region", name="Policy Lab")
+    lab.get_by_role("button", name="Load sample proposal").click()
+    proposed = json.loads(lab.get_by_label("Proposed policy JSON").input_value())
+    lab.get_by_label("App", exact=True).select_option("inventory-app")
+    lab.get_by_label("From (UTC)", exact=True).fill(start.replace(tzinfo=None).isoformat())
+    lab.get_by_label("To (UTC, exclusive)", exact=True).fill(end.replace(tzinfo=None).isoformat())
+    lab.get_by_role("button", name="Compare policies").click()
+    expect(lab.get_by_role("status")).to_have_text("3 events evaluated · 1 new · 1 cleared · 1 unchanged")
+    with page.expect_download() as download:
+        lab.get_by_role("button", name="Download review JSON").click()
+    assert download.value.suggested_filename == "policy-review.json"
+    saved = directory / download.value.suggested_filename
+    download.value.save_as(saved)
+    review = json.loads(saved.read_text())
+    assert review["proposed_policy"] == proposed
+    assert review["current_policy"]["inventory-app"]["tools"] == ["inventory.read"]
+    assert review["evaluated"] == 3
+    assert review["filters"] == {"app": "inventory-app", "start": start.isoformat(),
+                                 "end": end.isoformat(), "time_field": "received_at"}
+    for category in ("new", "cleared", "unchanged"):
+        assert [row["event_id"] for row in review[category]] == [f"history-{category}"]
+    lab.get_by_label("App", exact=True).select_option("change-review-app")
+    expect(lab.get_by_role("button", name="Download review JSON")).to_be_hidden()
+    lab.get_by_role("button", name="Compare policies").click()
+    expect(lab.get_by_role("status")).to_have_text("1 event evaluated · 0 new · 0 cleared · 1 unchanged")
+    print("Policy Lab history: Chromium saved the proposed policy and all three finding groups "
+          "for an app and UTC range outside the latest 100 events.")
+
 def main():
     os.environ["WATCH_COLLECTOR_TOKENS"] = json.dumps({
         app: secrets.token_urlsafe(32) for app in ("inventory-app", "change-review-app")
@@ -264,6 +329,9 @@ def verify_stack(directory):
             for name, report in before.items():
                 assert secret.encode() not in report
                 (output / name).write_bytes(report)
+        collector_page = ROOT / "network_watch_dashboard/index.html"
+        if "policy-lab-app" in collector_page.read_text():
+            check_policy_history(compose, browser, Path(directory))
         browser.close()
         print("Both apps: two allowed events, two blocked alerts, and four identical downloads after restart and recreation.")
 
