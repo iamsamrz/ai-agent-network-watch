@@ -201,6 +201,18 @@ jobs:
           fi
           test "$(git describe --tags --exact-match HEAD)" = "$RELEASE_TAG"
           python tests/check_collector_compose.py
+      - name: Verify stale alert and recovery from the release checkout
+        env:
+          WATCH_VERIFY_PUBLISHED_IMAGE: "1"
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            cd release
+          fi
+          if [ -f tests/check_alert_recovery.py ]; then
+            python tests/check_alert_recovery.py
+          else
+            echo "This release predates the alert recovery demo."
+          fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: two-app-incidents-${{ env.RELEASE_TAG }}-${{ matrix.arch }}
