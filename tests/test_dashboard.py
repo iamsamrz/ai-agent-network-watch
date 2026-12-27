@@ -1,9 +1,18 @@
-from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
+from datetime import datetime, timezone
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import io
 import json
+import os
 from pathlib import Path
+from queue import Queue
+import signal
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+from urllib.error import HTTPError
+from urllib.request import urlopen
 import sys
 from threading import Thread
 import unittest
@@ -62,6 +71,9 @@ class DashboardTests(unittest.TestCase):
                     self.assertEqual(
                         report.decode(), watch.render_report(findings, dashboard.REPLAY_TIME)
                     )
+                status, _, live = get("/api/live")
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(live), {"enabled": False})
                 self.assertEqual(get("/api/missing")[0], 404)
                 self.assertEqual(get("/", {"Host": "other.example"})[0], 400)
             finally:
@@ -91,3 +103,107 @@ class DashboardTests(unittest.TestCase):
             with redirect_stderr(errors):
                 self.assertEqual(dashboard.main([]), 2)
         self.assertIn("dashboard error: port in use", errors.getvalue())
+
+    def test_live_cli_validates_paths_and_interval(self):
+        for args, message in (
+            (["--events", "events.jsonl"], "specified together"),
+            (["--interval", "0"], "at least 1 second"),
+            (["--events", "events.jsonl", "--policy", "policy.json", "--db", "events.jsonl"],
+             "must be separate"),
+        ):
+            with self.subTest(args=args):
+                errors = io.StringIO()
+                with redirect_stderr(errors), self.assertRaises(SystemExit):
+                    dashboard.main(args)
+                self.assertIn(message, errors.getvalue())
+
+    def test_incident_opens_and_clears_and_exports_after_restarts(self):
+        with TemporaryDirectory() as directory:
+            events = Path(directory) / "events.jsonl"
+            database = Path(directory) / "incidents.sqlite3"
+            policy = dashboard.SAMPLES / "policy.json"
+
+            def publish(payload):
+                pending = events.with_suffix(".tmp")
+                pending.write_text(payload, encoding="utf-8")
+                os.replace(pending, events)
+
+            now = datetime.now(timezone.utc).isoformat()
+            healthy = "".join(json.dumps({
+                "app": app, "kind": "heartbeat", "timestamp": now,
+            }) + "\n" for app in watch.read_policy(policy))
+            violation = json.dumps({
+                "app": "inventory-assistant", "kind": "egress", "timestamp": now,
+                "target": "outside.example.test", "outcome": "blocked",
+            }) + "\n"
+
+            @contextmanager
+            def launch():
+                with subprocess.Popen([
+                    sys.executable, "-c",
+                    "from ai_agent_network_watch import main; raise SystemExit(main())",
+                    "dashboard", "--port", "0", "--interval", "1",
+                    "--events", str(events), "--policy", str(policy), "--db", str(database),
+                ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as process:
+                    output = Queue()
+                    Thread(target=lambda: output.put(process.stdout.readline()), daemon=True).start()
+                    try:
+                        url = output.get(timeout=10).strip().split()[-1]
+                        yield url
+                    finally:
+                        process.send_signal(signal.SIGINT)
+                        try:
+                            process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait(timeout=5)
+
+            def await_snapshot(url, condition):
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline:
+                    with urlopen(url + "/api/live", timeout=3) as response:
+                        snapshot = json.load(response)
+                    if condition(snapshot):
+                        return snapshot
+                    time.sleep(.1)
+                self.fail(f"Unexpected monitor state: {snapshot}")
+
+            publish(healthy)
+            with launch() as url:
+                await_snapshot(url, lambda data: data["updated"] and data["active"] == 0)
+                publish(healthy + violation)
+                opened = await_snapshot(url, lambda data: data["active"] == 1)
+                incident = opened["incidents"][0]
+                report_path = f"/api/incidents/{incident['id']}.md"
+                with urlopen(url + report_path, timeout=3) as response:
+                    self.assertIn(b"Status: Open", response.read())
+                publish("{malformed")
+                invalid = await_snapshot(url, lambda data: data["error"])
+                self.assertEqual(invalid["incidents"], [incident])
+
+            with launch() as url:
+                restarted = await_snapshot(url, lambda data: data["error"])
+                self.assertEqual(restarted["incidents"], [incident])
+                publish(healthy)
+                cleared = await_snapshot(
+                    url, lambda data: data["active"] == 0 and not data["error"]
+                )
+                self.assertEqual(cleared["incidents"][0]["id"], incident["id"])
+                self.assertIsNotNone(cleared["incidents"][0]["cleared_at"])
+                with urlopen(url + report_path, timeout=3) as response:
+                    cleared_report = response.read()
+                    self.assertIn(b"Cleared:", cleared_report)
+
+            with launch() as url:
+                await_snapshot(url, lambda data: data["updated"])
+                with urlopen(url + report_path, timeout=3) as response:
+                    self.assertEqual(response.read(), cleared_report)
+                    self.assertIn("attachment", response.headers["Content-Disposition"])
+                with self.assertRaises(HTTPError) as missing:
+                    urlopen(url + "/api/incidents/9999.md", timeout=3)
+                self.assertEqual(missing.exception.code, 404)
+                missing.exception.close()
+                publish(healthy + violation)
+                recurring = await_snapshot(url, lambda data: data["active"] == 1)
+                self.assertEqual(len(recurring["incidents"]), 2)
+                self.assertNotEqual(recurring["incidents"][0]["id"], incident["id"])

@@ -10,7 +10,7 @@ then install it in your virtual environment. The archive on the same release
 page contains the fictional sample files in `examples/`.
 
 ```sh
-python -m pip install ./ai_agent_network_watch-1.2.0-py3-none-any.whl
+python -m pip install ./ai_agent_network_watch-1.3.0-py3-none-any.whl
 ai-agent-network-watch --help
 ```
 
@@ -27,9 +27,25 @@ exports the currently displayed replay. You can also use
 `python3 watch.py dashboard` from a source checkout or set a different port
 with `dashboard --port 9000`.
 
-The dashboard stays on loopback and replays the bundled fictional audit data.
-For continuous monitoring of your own log snapshots, use the CLI's `--watch`
-mode below.
+The dashboard stays on loopback. By default it shows only the bundled fictional
+replays. To monitor your own audit snapshots and keep incident history, run:
+
+```sh
+ai-agent-network-watch dashboard --policy policy.json --events current-events.jsonl \
+  --db watch-incidents.sqlite3 --interval 5
+```
+
+In **Live incident history**, the dashboard shows the most recent incidents,
+with active ones first, and provides a Markdown download per incident. The
+server checks snapshots even when the browser is closed. Use the same database
+and input paths on restart to reopen the same history. Replays do not create
+live incidents. Keep the SQLite file private because it contains application
+names, findings, and timestamps.
+
+Publish bounded snapshots atomically. A valid snapshot that no longer contains
+a finding clears its incident. An invalid or unavailable snapshot preserves the
+last state and displays a telemetry error. If you want JSON alerts on stdout,
+use the CLI's `--watch` mode below.
 
 ## Try it
 
