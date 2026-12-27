@@ -86,7 +86,7 @@ def main():
             await_value(lambda: read("http://127.0.0.1:8765/api/collector/timeline")["enabled"], "collector")
             with producer(review, tokens[review]):
                 with producer(inventory, tokens[inventory]):
-                    compose("up", "-d", "--no-build", "prometheus", "alertmanager")
+                    compose("up", "-d", "--no-build", "--no-deps", "prometheus", "alertmanager", "alert-receiver")
                     compose("exec", "-T", "prometheus", "promtool", "check", "rules", "/etc/prometheus/alerts.yml")
                     compose("exec", "-T", "alertmanager", "amtool", "check-config", "/etc/alertmanager/alertmanager.yml")
                     await_value(lambda: notifications() == [], "empty receiver")
