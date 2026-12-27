@@ -14,12 +14,13 @@ import time
 from urllib.error import HTTPError
 from urllib.request import urlopen
 import sys
-from threading import Thread
+from threading import Lock, Thread
 import unittest
 from unittest.mock import patch
 
 import ai_agent_network_watch as watch
 import network_watch_dashboard as dashboard
+from network_watch_dashboard import languages
 
 
 class DashboardTests(unittest.TestCase):
@@ -79,6 +80,60 @@ class DashboardTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join(timeout=5)
+
+    def test_language_sources_match_command_line_examples(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "multilanguage"
+        for bundled in languages.EXAMPLES.iterdir():
+            with self.subTest(name=bundled.name):
+                self.assertEqual(bundled.read_bytes(), (examples / bundled.name).read_bytes())
+
+    def test_language_post_runs_only_local_allowlisted_examples(self):
+        with ThreadingHTTPServer(("127.0.0.1", 0), dashboard.DashboardHandler) as server:
+            server.language_lock = Lock()
+            server.language_reports = {}
+            origin = f"http://127.0.0.1:{server.server_port}"
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+
+            def request(path, method="POST", sender=origin, body=None):
+                connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                try:
+                    connection.request(method, path, body=body, headers={"Origin": sender})
+                    result = connection.getresponse()
+                    return result.status, result.read()
+                finally:
+                    connection.close()
+
+            try:
+                self.assertEqual(request("/api/language/shell", sender="https://example.test")[0], 403)
+                self.assertEqual(request("/api/language/unknown")[0], 404)
+                self.assertEqual(request("/unexpected")[0], 404)
+                self.assertEqual(request("/api/language/shell", body="extra")[0], 400)
+                self.assertEqual(request("/api/language/shell.md", method="GET")[0], 404)
+                with server.language_lock:
+                    self.assertEqual(request("/api/language/shell")[0], 409)
+                code, body = request("/api/language/shell")
+                self.assertEqual(code, 200)
+                data = json.loads(body)
+                self.assertEqual(len(data["findings"]), 2)
+                self.assertEqual(
+                    {(row["code"], row["outcome"]) for row in data["findings"]},
+                    {("EGRESS_OUTSIDE_POLICY", "blocked"), ("TOOL_OUTSIDE_POLICY", "blocked")},
+                )
+                code, report = request(data["download"], method="GET")
+                self.assertEqual(code, 200)
+                self.assertIn(b"Findings: 2", report)
+                with patch.object(languages.subprocess, "run", side_effect=FileNotFoundError):
+                    code, error = request("/api/language/java")
+                    self.assertEqual(code, 422)
+                    self.assertIn("javac", json.loads(error)["error"])
+                with patch.object(
+                    languages.subprocess, "run", side_effect=subprocess.TimeoutExpired("javac", 15)
+                ), self.assertRaisesRegex(ValueError, "failed while running javac"):
+                    languages.run_language("java")
+            finally:
+                server.shutdown()
+                worker.join(timeout=5)
 
     def test_cli_dispatch_and_clean_shutdown(self):
         output = io.StringIO()

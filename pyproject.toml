@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-agent-network-watch"
-version = "1.5.0"
+version = "1.6.0"
 description = "Read-only monitoring and audit replay for AI applications"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -22,4 +22,4 @@ py-modules = ["ai_agent_network_watch", "network_watch_adapter"]
 packages = ["network_watch_dashboard"]
 
 [tool.setuptools.package-data]
-network_watch_dashboard = ["*.html", "*.css", "*.js", "samples/*.json", "samples/*.jsonl"]
+network_watch_dashboard = ["*.html", "*.css", "*.js", "samples/*.json", "samples/*.jsonl", "language_examples/*"]

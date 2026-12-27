@@ -1,14 +1,17 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const controls = ["healthy", "red-team", "sequence"].map(byId);
+const controls = ["healthy", "red-team", "sequence", "language", "run-language"].map(byId);
 const labels = {
   EGRESS_OUTSIDE_POLICY: "Destination outside policy",
   GUARDRAIL_BLOCK: "Guardrail blocked an action",
   HEARTBEAT_MISSING_OR_STALE: "Missing or stale heartbeat",
   TOOL_OUTSIDE_POLICY: "Tool outside policy",
 };
-const replayNames = { healthy: "Healthy", "red-team": "Red-team" };
+const replayNames = {
+  healthy: "Healthy", "red-team": "Red-team",
+  shell: "Linux shell", java: "Java", cpp: "C++", flex: "Lex/Flex",
+};
 const alertKey = ({ app, code, outcome }) => JSON.stringify([app, code, outcome]);
 let active = new Map();
 let opened = 0;
@@ -69,10 +72,7 @@ function item(finding, action) {
   return row;
 }
 
-async function showReplay(name) {
-  const response = await fetch(`/api/${name}`);
-  if (!response.ok) throw new Error("Replay unavailable");
-  const data = await response.json();
+function showResult(name, data, report) {
   const next = new Map(data.findings.map((finding) => [alertKey(finding), finding]));
   for (const [key, finding] of next) {
     if (!active.has(key)) {
@@ -95,7 +95,7 @@ async function showReplay(name) {
   byId("empty").textContent = "No active findings.";
   byId("empty").hidden = next.size > 0;
   byId("status").textContent = `${replayNames[name]} replay complete. ${next.size} active findings.`;
-  byId("download").href = `/api/${name}.md`;
+  byId("download").href = report;
   byId("download").hidden = false;
 }
 
@@ -104,7 +104,9 @@ async function run(replays) {
   try {
     for (const [index, name] of replays.entries()) {
       if (index > 0) await new Promise((resolve) => setTimeout(resolve, 1700));
-      await showReplay(name);
+      const response = await fetch(`/api/${name}`);
+      if (!response.ok) throw new Error("Replay unavailable");
+      showResult(name, await response.json(), `/api/${name}.md`);
     }
   } catch {
     byId("status").textContent = "Replay unavailable. Check the local dashboard process and try again.";
@@ -117,6 +119,23 @@ byId("healthy").addEventListener("click", () => run(["healthy"]));
 byId("red-team").addEventListener("click", () => run(["red-team"]));
 byId("sequence").addEventListener("click", () => run(["healthy", "red-team", "healthy"]));
 byId("activity-filter").addEventListener("change", renderHistory);
+byId("run-language").addEventListener("click", async () => {
+  const name = byId("language").value;
+  controls.forEach((control) => { control.disabled = true; });
+  byId("status").textContent = `Running the ${replayNames[name]} example…`;
+  try {
+    const response = await fetch(`/api/language/${name}`, { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    showResult(name, data, data.download);
+  } catch (error) {
+    byId("status").textContent = error instanceof SyntaxError
+      ? "The language example is unavailable. Try again when the dashboard is ready."
+      : error.message;
+  } finally {
+    controls.forEach((control) => { control.disabled = false; });
+  }
+});
 
 function incidentRow(incident) {
   const row = item(incident, incident.cleared_at ? "Cleared" : "Opened");
