@@ -10,9 +10,26 @@ then install it in your virtual environment. The archive on the same release
 page contains the fictional sample files in `examples/`.
 
 ```sh
-python -m pip install ./ai_agent_network_watch-1.1.0-py3-none-any.whl
+python -m pip install ./ai_agent_network_watch-1.2.0-py3-none-any.whl
 ai-agent-network-watch --help
 ```
+
+## Local dashboard
+
+```sh
+ai-agent-network-watch dashboard
+```
+
+Open http://127.0.0.1:8765 in your browser. Select **Run red-team replay** to
+open four alerts and **Run healthy replay** to clear them. **Play full sequence**
+runs healthy, red-team, and healthy in order. **Download Markdown report**
+exports the currently displayed replay. You can also use
+`python3 watch.py dashboard` from a source checkout or set a different port
+with `dashboard --port 9000`.
+
+The dashboard stays on loopback and replays the bundled fictional audit data.
+For continuous monitoring of your own log snapshots, use the CLI's `--watch`
+mode below.
 
 ## Try it
 

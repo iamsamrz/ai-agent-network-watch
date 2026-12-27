@@ -1,0 +1,12 @@
+{
+  "inventory-assistant": {
+    "tools": ["inventory.read"],
+    "egress_hosts": ["inventory.example.test"],
+    "heartbeat_seconds": 60
+  },
+  "change-reviewer": {
+    "tools": ["change.read"],
+    "egress_hosts": [],
+    "heartbeat_seconds": 60
+  }
+}
