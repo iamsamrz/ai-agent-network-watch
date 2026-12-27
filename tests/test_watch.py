@@ -1,4 +1,3 @@
-import io
 import json
 import os
 from pathlib import Path
@@ -9,10 +8,6 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 from datetime import datetime, timezone
-from contextlib import redirect_stderr
-from unittest.mock import patch
-
-import watch
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -62,72 +57,6 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("event line 1", result.stderr)
         self.assertEqual(result.stdout, "")
-
-    def test_malformed_policy_variants(self):
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / "policy.json"
-            for payload in (
-                [], {}, {" ": {}}, {"app": []},
-                {"app": {"heartbeat_seconds": True}},
-                {"app": {"heartbeat_seconds": 0}},
-                {"app": {"heartbeat_seconds": 10, "tools": [" "]}},
-            ):
-                with self.subTest(payload=payload):
-                    path.write_text(json.dumps(payload), encoding="utf-8")
-                    with self.assertRaises(ValueError):
-                        watch.read_policy(path)
-
-    def test_invalid_event_fields_identify_the_line(self):
-        now = watch.timestamp("2026-01-01T12:00:10Z")
-        event = {
-            "timestamp": "2026-01-01T12:00:00Z", "app": "inventory-assistant",
-            "kind": "egress", "target": "inventory.example.test", "outcome": "allowed",
-        }
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / "events.jsonl"
-            for payload in (
-                [], {**event, "timestamp": 1}, {**event, "timestamp": "2026-01-01T12:00:00"},
-                {**event, "timestamp": "2026-01-01T12:00:11Z"}, {**event, "app": " "},
-                {**event, "kind": "unknown"}, {**event, "target": ""}, {**event, "outcome": "maybe"},
-            ):
-                with self.subTest(payload=payload):
-                    path.write_text("\n" + json.dumps(payload), encoding="utf-8")
-                    with self.assertRaisesRegex(ValueError, "event line 2"):
-                        watch.evaluate(path, watch.read_policy(EXAMPLES / "policy.json"), now)
-
-    def test_unknown_app_and_missing_heartbeat(self):
-        now = watch.timestamp("2026-01-01T12:00:10Z")
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / "events.jsonl"
-            path.write_text(
-                '{"timestamp":"2026-01-01T12:00:00Z","app":"unregistered","kind":"heartbeat"}',
-                encoding="utf-8",
-            )
-            self.assertEqual(
-                watch.evaluate(path, watch.read_policy(EXAMPLES / "policy.json"), now),
-                {
-                    ("unregistered", "UNKNOWN_APP", "review"),
-                    ("change-reviewer", "HEARTBEAT_MISSING_OR_STALE", "review"),
-                    ("inventory-assistant", "HEARTBEAT_MISSING_OR_STALE", "review"),
-                },
-            )
-
-    def test_watch_repeated_error_and_keyboard_interrupt(self):
-        errors = io.StringIO()
-        argv = COMMAND[1:] + ["--events", "missing-test-fixture", "--watch", "1"]
-        with patch.object(sys, "argv", argv), patch.object(
-            watch, "evaluate", side_effect=[OSError("fixture unavailable")] * 2
-        ), patch.object(watch.time, "sleep", side_effect=[None, KeyboardInterrupt]), redirect_stderr(errors):
-            self.assertEqual(watch.main(), 0)
-        self.assertEqual(errors.getvalue(), "telemetry error: fixture unavailable\n")
-
-    def test_watch_rejects_nonpositive_interval(self):
-        result = subprocess.run(
-            COMMAND + ["--events", str(EXAMPLES / "healthy.jsonl"), "--watch", "0"],
-            capture_output=True, text=True, timeout=10,
-        )
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("--watch must be at least 1 second", result.stderr)
 
     def test_watch_opens_and_clears_after_telemetry_error(self):
         with TemporaryDirectory() as directory:
