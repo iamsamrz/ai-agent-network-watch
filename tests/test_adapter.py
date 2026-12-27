@@ -1,3 +1,6 @@
+import io
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -6,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from network_watch_adapter import AuditAdapter
+from network_watch_adapter import AuditAdapter, record_stream
 from network_watch_dashboard.live import LiveMonitor
 
 
@@ -90,6 +93,7 @@ class AdapterTests(unittest.TestCase):
                 (audit.network_request, ("file:///tmp/sample",), "allowed"),
                 (audit.network_request, ("https:///missing-host",), "allowed"),
                 (audit.network_request, ("https://./",), "allowed"),
+                (audit.network_request, ("https://[invalid",), "allowed"),
             ):
                 with self.subTest(args=args, outcome=outcome), self.assertRaises(ValueError):
                     call(*args, outcome=outcome)
@@ -108,3 +112,39 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(list(Path(directory).iterdir()), [events])
             audit.heartbeat()
             self.assertNotIn("never-published", events.read_text())
+
+
+    def test_record_command_accepts_metadata_from_standard_input(self):
+        with TemporaryDirectory() as directory:
+            events = Path(directory) / "audit.jsonl"
+            command = [
+                sys.executable, "-c",
+                "from ai_agent_network_watch import main; raise SystemExit(main())",
+                "record", "--events", str(events), "--app", "audit-demo",
+            ]
+            run = subprocess.run(
+                command, text=True, capture_output=True, timeout=10,
+                input='\n{"kind":"heartbeat"}\n'
+                      '{"kind":"tool_call","name":"inventory.read","outcome":"allowed"}\n'
+                      '{"kind":"egress","url":"https://example.test/private","outcome":"blocked"}\n',
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+            records = [json.loads(line) for line in events.read_text().splitlines()]
+            self.assertEqual([row["kind"] for row in records], ["heartbeat", "tool_call", "egress"])
+            self.assertEqual(records[-1]["target"], "example.test")
+            run = subprocess.run(
+                command, text=True, capture_output=True, timeout=10,
+                input='{"kind":"heartbeat","prompt":"unused secret"}\n',
+            )
+            self.assertEqual(run.returncode, 2)
+            self.assertIn("input line 1", run.stderr)
+            self.assertNotIn("unused secret", run.stderr)
+
+    def test_recorder_rejects_nonobject_and_invalid_json(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "audit.jsonl"
+            audit = AuditAdapter(path, "audit-demo")
+            for stream in ("[]\n", "{invalid\n"):
+                with self.subTest(stream=stream), self.assertRaisesRegex(ValueError, "input line 1"):
+                    record_stream(io.StringIO(stream), audit)
+            self.assertFalse(path.exists())

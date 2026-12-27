@@ -1,0 +1,5 @@
+heartbeat
+tool inventory.read allowed
+egress https://inventory.example.test/items allowed
+tool inventory.write blocked
+egress https://unapproved.example.test/items blocked

@@ -10,7 +10,7 @@ then install it in your virtual environment. The archive on the same release
 page contains the fictional sample files in `examples/`.
 
 ```sh
-python -m pip install ./ai_agent_network_watch-1.4.0-py3-none-any.whl
+python -m pip install ./ai_agent_network_watch-1.5.0-py3-none-any.whl
 ai-agent-network-watch --help
 ```
 
@@ -90,6 +90,54 @@ loopback fixture. Exercise mode also records a blocked write and a blocked
 request to a fictional external host. Only the local request is sent.
 **Live incident history** should show two alerts. In another terminal, rerun
 the sample without `--exercise` to publish the healthy snapshot and clear them.
+
+## Connect Linux scripts, Java, C++, or Lex/Flex
+
+The installed `record` command reads newline-delimited JSON from stdin, adds
+the configured app name and current UTC timestamps, and publishes the same
+bounded snapshots as the Python adapter. One producer process should own each
+output snapshot. Records use these exact shapes:
+
+```jsonl
+{"kind":"heartbeat"}
+{"kind":"tool_call","name":"inventory.read","outcome":"allowed"}
+{"kind":"egress","url":"https://inventory.example.test/items","outcome":"allowed"}
+```
+
+For long-running producers, flush each record and send a periodic heartbeat.
+The recorder exits with status 2 on invalid input and keeps the last snapshot
+successfully written. Network events store only the destination hostname.
+
+The source archive includes four producers in `examples/multilanguage/`. From
+that directory, choose a sample and pipe it into the recorder. The examples
+emit fictional metadata.
+
+```sh
+# Linux / POSIX shell
+sh emit.sh | ai-agent-network-watch record --app audit-demo --events audit.jsonl
+
+# Java (JDK 8 or newer)
+javac AuditDemo.java
+java -cp . AuditDemo | ai-agent-network-watch record --app audit-demo --events audit.jsonl
+
+# C++ (C++17 compiler)
+c++ -std=c++17 audit_demo.cpp -o audit-cpp
+./audit-cpp | ai-agent-network-watch record --app audit-demo --events audit.jsonl
+
+# Lex/Flex (Flex and a C compiler)
+flex -o audit_lex.c audit_lex.l
+cc audit_lex.c -o audit-lex
+./audit-lex < decisions.txt > decisions.jsonl
+ai-agent-network-watch record --app audit-demo --events audit.jsonl < decisions.jsonl
+```
+
+Start the dashboard with the sample policy and look for two alerts in **Live
+incident history**, one for the blocked tool and one for the blocked destination.
+Run it soon after producing the snapshot so the demo heartbeat is still fresh.
+
+```sh
+ai-agent-network-watch dashboard --policy policy.json --events audit.jsonl --db incidents.sqlite3
+```
 
 ## Try it
 
