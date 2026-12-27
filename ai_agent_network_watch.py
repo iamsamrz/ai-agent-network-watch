@@ -41,6 +41,16 @@ def host(value):
     return value.rstrip(".").lower()
 
 
+def decision_code(kind, target, outcome, rule):
+    if kind == "tool_call" and target not in rule["tools"]:
+        return "TOOL_OUTSIDE_POLICY"
+    if kind == "egress" and host(target) not in {host(item) for item in rule["egress_hosts"]}:
+        return "EGRESS_OUTSIDE_POLICY"
+    if kind == "guardrail" and outcome == "blocked":
+        return "GUARDRAIL_BLOCK"
+    return None
+
+
 def evaluate(path, policy, now):
     findings = set()
     heartbeats = {}
@@ -73,14 +83,10 @@ def evaluate(path, policy, now):
                 findings.add((app, "UNKNOWN_APP", "review"))
             elif kind == "heartbeat":
                 heartbeats[app] = max(at, heartbeats.get(app, at))
-            elif kind == "tool_call" and target not in policy[app]["tools"]:
-                findings.add((app, "TOOL_OUTSIDE_POLICY", outcome))
-            elif kind == "egress" and host(target) not in {
-                host(item) for item in policy[app]["egress_hosts"]
-            }:
-                findings.add((app, "EGRESS_OUTSIDE_POLICY", outcome))
-            elif kind == "guardrail" and outcome == "blocked":
-                findings.add((app, "GUARDRAIL_BLOCK", outcome))
+            else:
+                code = decision_code(kind, target, outcome, policy[app])
+                if code:
+                    findings.add((app, code, outcome))
 
     for app, rule in policy.items():
         last = heartbeats.get(app)

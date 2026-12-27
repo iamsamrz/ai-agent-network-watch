@@ -14,6 +14,7 @@
       <a href="#overview">Overview</a>
       <a href="#telemetry">Telemetry</a>
       <a href="#alerts">Alert activity</a>
+      <a id="collector-nav" href="#collector" hidden>Collector timeline</a>
       <a id="live-nav" href="#live" hidden>Live incidents</a>
     </nav>
     <p class="local"><span></span> Loopback only</p>
@@ -45,6 +46,14 @@
         <button id="run-language" type="button">Run language example</button>
       </div>
       <p id="status" role="status">Choose a replay to begin.</p>
+    </section>
+    <section class="panel" id="collector" hidden aria-labelledby="collector-title">
+      <div class="panel-title">
+        <h2 id="collector-title">Collector timeline</h2>
+        <strong id="collector-count"></strong>
+      </div>
+      <p id="collector-status" role="status">Waiting for audit events.</p>
+      <ol id="collector-events" class="history" aria-label="Latest collected events"></ol>
     </section>
     <section class="panel" id="live" hidden aria-labelledby="live-title">
       <div class="panel-title">

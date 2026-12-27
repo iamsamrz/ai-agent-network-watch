@@ -31,6 +31,62 @@ Each ZIP contains the Linux shell, Java, C++, and Lex/Flex reports.
 - [AMD64 Markdown reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/markdown-amd64.zip)
 - [ARM64 Markdown reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/markdown-arm64.zip)
 
+## Live collector with Docker Compose
+
+From a source checkout with Docker Compose and Python 3, generate distinct
+local credentials for the two fictional apps and start the dashboard:
+
+```sh
+export WATCH_COLLECTOR_TOKENS="$(python3 -c 'import json, secrets; print(json.dumps({app: secrets.token_urlsafe(32) for app in ("inventory-app", "change-review-app")}))')"
+docker compose up --build -d
+python3 examples/collector_demo.py
+```
+
+Open http://127.0.0.1:8765 and select **Collector timeline**. The demo records
+two within-policy events and two blocked out-of-policy events. Each alert has
+Markdown and JSON downloads that include the related events for its app and
+request ID. The sample apps send audit metadata to localhost. They do not
+invoke the named tools or contact the logged destinations.
+
+The named `watch-data` volume holds the SQLite database. Run
+`docker compose restart watch` and reload the dashboard to see the same
+events and exports. Keep the volume when removing or replacing the
+container. `docker compose down --volumes` deletes the saved data.
+
+### Connect an app
+
+Set `WATCH_POLICY` to your policy file before starting Compose. Set
+`WATCH_COLLECTOR_TOKENS` to a JSON object mapping every policy app to its
+own bearer token. Give each producer only its own token. POST a single
+`application/json` event to `http://127.0.0.1:8765/api/collector/events`
+with the header `Authorization: Bearer <app-token>`.
+
+```json
+{
+  "version": 1,
+  "app": "inventory-app",
+  "event_id": "event-001",
+  "request_id": "request-001",
+  "kind": "tool_call",
+  "target": "inventory.read",
+  "outcome": "allowed"
+}
+```
+
+Supported event kinds are `tool_call`, `egress`, and `guardrail`. Send a
+tool name or hostname as the target. Keep tool arguments, full URLs, and
+credentials out of event data. The collector records server receipt time.
+Reuse an event ID for retries of the same event and a request ID to group
+related events. New events return HTTP 201 and exact retries return HTTP
+200 without duplicating the timeline. A conflicting reuse returns HTTP 422.
+
+The collector records policy findings separately from the application's
+reported outcome. Its findings are historical records, so an allowed
+event does not erase an earlier alert. The legacy snapshot monitor still
+tracks alert opens and clears. The collector view shows the latest 100
+events and the local database retains earlier events. Dashboard and report
+reads are local, and the Compose port is published on loopback.
+
 ## Local dashboard
 
 ```sh

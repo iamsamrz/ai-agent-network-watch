@@ -181,3 +181,47 @@ async function updateLive() {
 }
 
 updateLive();
+
+function collectorRow(event) {
+  const row = document.createElement("li");
+  const title = document.createElement("strong");
+  title.textContent = event.finding ? (labels[event.finding] || event.finding) : "Within policy";
+  const detail = document.createElement("span");
+  detail.textContent = `${event.received_at} · ${event.app} · Request ${event.request_id} · ${event.kind}: ${event.target} · App outcome: ${event.outcome}`;
+  row.append(title, detail);
+  if (event.finding) {
+    for (const [extension, label] of [["md", "Markdown"], ["json", "JSON"]]) {
+      const link = document.createElement("a");
+      link.href = `/api/collector/incidents/${event.id}.${extension}`;
+      link.textContent = `Download incident #${event.id} as ${label}`;
+      row.append(link);
+    }
+  }
+  return row;
+}
+
+async function updateCollector() {
+  try {
+    const response = await fetch("/api/collector/timeline");
+    if (!response.ok) throw new Error("Collector unavailable");
+    const { enabled, events } = await response.json();
+    if (!enabled) return;
+    byId("collector").hidden = false;
+    byId("collector-nav").hidden = false;
+    const list = byId("collector-events");
+    const rows = JSON.stringify(events);
+    if (rows !== list.dataset.rows) {
+      list.replaceChildren(...events.map(collectorRow));
+      list.dataset.rows = rows;
+    }
+    byId("collector-count").textContent = `${events.filter((event) => event.finding).length} alerts in view`;
+    byId("collector-status").textContent = events.length
+      ? "Showing up to 100 recent events. Incident exports include all recorded events for the same app and request."
+      : "Waiting for audit events.";
+  } catch {
+    byId("collector-status").textContent = "Collector unavailable. Retrying.";
+  }
+  setTimeout(updateCollector, 2000);
+}
+
+updateCollector();

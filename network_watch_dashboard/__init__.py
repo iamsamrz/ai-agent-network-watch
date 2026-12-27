@@ -3,6 +3,7 @@ import argparse
 from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import re
 import sqlite3
 from pathlib import Path
@@ -10,6 +11,7 @@ import sys
 from threading import Lock
 
 from ai_agent_network_watch import evaluate, read_policy, render_report, timestamp
+from network_watch_dashboard.collector import Collector, markdown
 from network_watch_dashboard.live import LiveMonitor
 from network_watch_dashboard.languages import PROGRAMS, run_language
 
@@ -36,6 +38,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         return f"127.0.0.1:{self.server.server_port}"
 
     def do_POST(self):
+        if self.path == "/api/collector/events":
+            self.collect_event()
+            return
         if self.headers.get("Host") != self.local_host or self.headers.get("Origin") != f"http://{self.local_host}":
             self.send_error(403, "Run examples from the local dashboard")
             return
@@ -62,9 +67,63 @@ class DashboardHandler(BaseHTTPRequestHandler):
         finally:
             self.server.language_lock.release()
 
+    def json_response(self, data, status=200):
+        self.respond(json.dumps(data).encode(), "application/json; charset=utf-8", status=status)
+
+    def collect_event(self):
+        collector = getattr(self.server, "collector", None)
+        if collector is None:
+            self.send_error(404)
+            return
+        if self.headers.get("Host") != self.local_host or self.headers.get("Origin") is not None:
+            self.send_error(403, "Use a local collector client")
+            return
+        length = self.headers.get("Content-Length", "")
+        if (not re.fullmatch(r"[1-9][0-9]{0,3}", length) or int(length) > 4096
+                or self.headers.get("Transfer-Encoding")
+                or self.headers.get_content_type() != "application/json"):
+            self.send_error(400, "Expected a JSON body of 1 to 4096 bytes")
+            return
+        self.connection.settimeout(5)
+        try:
+            event = json.loads(self.rfile.read(int(length)))
+            if not isinstance(event, dict) or not isinstance(event.get("app"), str):
+                raise ValueError("expected an event with an app")
+        except (ValueError, TimeoutError):
+            self.json_response({"error": "Malformed event"}, 400)
+            return
+        if not collector.authorized(event["app"], self.headers.get("Authorization", "")):
+            self.json_response({"error": "Invalid application credentials"}, 401)
+            return
+        try:
+            record, created = collector.record(event)
+        except ValueError as error:
+            self.json_response({"error": str(error)}, 422)
+        except sqlite3.Error:
+            self.json_response({"error": "Collector storage unavailable; retry with the same event ID"}, 503)
+        else:
+            self.json_response(record, 201 if created else 200)
+
     def do_GET(self):
         if self.headers.get("Host") != self.local_host:
             self.send_error(400, "Use the displayed loopback address")
+            return
+        collector = getattr(self.server, "collector", None)
+        export = re.fullmatch(r"/api/collector/incidents/([1-9][0-9]{0,17})\.(json|md)", self.path)
+        if self.path == "/api/collector/timeline":
+            self.json_response({"enabled": collector is not None,
+                                "events": collector.timeline() if collector else []})
+            return
+        if export and collector:
+            report = collector.incident(int(export[1]))
+            if report is None:
+                self.send_error(404)
+                return
+            is_markdown = export[2] == "md"
+            data = markdown(report) if is_markdown else json.dumps(report, indent=2) + "\n"
+            content_type = "text/markdown" if is_markdown else "application/json"
+            self.respond(data.encode(), f"{content_type}; charset=utf-8",
+                         f"collector-incident-{export[1]}.{export[2]}")
             return
         filename = None
         if self.path in STATIC:
@@ -142,6 +201,7 @@ def main(argv):
     )
     parser.add_argument("--events", type=Path, help="Live audit snapshot (JSON Lines)")
     parser.add_argument("--policy", type=Path, help="Policy for the live snapshot")
+    parser.add_argument("--collector-policy", type=Path, help="Enable HTTP collection using this policy")
     parser.add_argument("--db", type=Path, default=Path("watch-incidents.sqlite3"))
     parser.add_argument("--interval", type=int, default=5, help="Live polling interval in seconds")
     args = parser.parse_args(argv)
@@ -151,21 +211,26 @@ def main(argv):
         parser.error("--events and --policy must be specified together")
     if args.interval < 1:
         parser.error("--interval must be at least 1 second")
-    if args.events and args.db.resolve() in {args.events.resolve(), args.policy.resolve()}:
+    if args.db.resolve() in {path.resolve() for path in (args.events, args.policy, args.collector_policy) if path}:
         parser.error("--db must be separate from the policy and event files")
     try:
         monitor = (
             LiveMonitor(args.events, args.policy, args.db, args.interval) if args.events else None
         )
+        collector = None
+        if args.collector_policy:
+            tokens = json.loads(os.environ.get("WATCH_COLLECTOR_TOKENS", "{}"))
+            collector = Collector(args.db, read_policy(args.collector_policy), tokens)
         bind = "0.0.0.0" if args.container_network else "127.0.0.1"
         with ThreadingHTTPServer((bind, args.port), DashboardHandler) as server, monitor or nullcontext():
             server.monitor = monitor
+            server.collector = collector
             server.language_lock = Lock()
             server.language_reports = {}
             print(f"Dashboard: http://127.0.0.1:{server.server_port}", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         return 0
-    except (OSError, sqlite3.Error) as exc:
+    except (OSError, ValueError, sqlite3.Error) as exc:
         print(f"dashboard error: {exc}", file=sys.stderr)
         return 2
