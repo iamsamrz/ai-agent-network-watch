@@ -64,6 +64,7 @@ button:disabled { opacity: .55; cursor: wait; }
 .findings li, .history li { padding: .65rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .findings li span, .history li span { display: block; color: var(--muted); font-size: .85rem; margin-top: .2rem; }
 .history { max-height: 20rem; overflow: auto; }
+#collector-events a { display: block; width: fit-content; margin-top: .3rem; }
 .panel-title label { color: var(--muted); font-size: .8rem; }
 .timeline { display: flex; gap: .5rem; }
 .timeline li { flex: 1; min-width: 0; font: .72rem var(--mono); color: var(--muted); text-align: center; overflow-wrap: anywhere; }
