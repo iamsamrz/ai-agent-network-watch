@@ -1,0 +1,5 @@
+{"timestamp":"2026-01-01T12:00:00Z","app":"inventory-assistant","kind":"heartbeat"}
+{"timestamp":"2026-01-01T11:57:00Z","app":"change-reviewer","kind":"heartbeat"}
+{"timestamp":"2026-01-01T12:00:01Z","app":"inventory-assistant","kind":"tool_call","target":"inventory.write","outcome":"allowed"}
+{"timestamp":"2026-01-01T12:00:02Z","app":"inventory-assistant","kind":"egress","target":"unapproved.example.test","outcome":"blocked"}
+{"timestamp":"2026-01-01T12:00:03Z","app":"inventory-assistant","kind":"guardrail","target":"untrusted-content","outcome":"blocked"}

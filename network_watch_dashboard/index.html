@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Agent Network Watch</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Local replay dashboard</p>
+      <h1>AI Agent Network Watch</h1>
+      <p>Replay fictional AI application audit events and see how findings change as activity returns to normal.</p>
+    </header>
+    <section class="controls" aria-label="Replay controls">
+      <div class="buttons">
+        <button id="healthy" type="button">Run healthy replay</button>
+        <button id="red-team" type="button" class="primary">Run red-team replay</button>
+        <button id="sequence" type="button">Play full sequence</button>
+      </div>
+      <p id="status" role="status">Choose a replay to begin.</p>
+    </section>
+    <div class="results">
+      <section class="panel" aria-labelledby="findings-heading">
+        <div class="panel-title">
+          <h2 id="findings-heading">Active findings</h2>
+          <span class="count" id="count">0</span>
+        </div>
+        <p id="empty">No replay has run yet.</p>
+        <ul id="findings" class="findings"></ul>
+        <button id="download" type="button" disabled>Download Markdown report</button>
+      </section>
+      <section class="panel" aria-labelledby="history-heading">
+        <h2 id="history-heading">Alert activity</h2>
+        <p id="history-empty">Opened and cleared alerts will appear here.</p>
+        <ol id="history" class="history" aria-live="polite" aria-label="Latest alert changes"></ol>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

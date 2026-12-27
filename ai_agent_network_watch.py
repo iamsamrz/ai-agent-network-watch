@@ -95,8 +95,8 @@ def emit(action, finding):
           flush=True)
 
 
-def write_report(path, findings, now):
-    """Write a replay report without leaving partial output on failure."""
+def render_report(findings, now):
+    """Render a replay report shared by the CLI and dashboard."""
     def cell(value):
         escaped = html.escape(value)
         for char in "|[]*_`":
@@ -119,12 +119,17 @@ def write_report(path, findings, now):
         )
     else:
         lines.append("No findings.")
+    return "\n".join(lines) + "\n"
+
+
+def write_report(path, findings, now):
+    """Write a replay report without leaving partial output on failure."""
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=path.parent, delete=False
     ) as report:
         temporary = Path(report.name)
         try:
-            report.write("\n".join(lines) + "\n")
+            report.write(render_report(findings, now))
             report.close()
             temporary.replace(path)
         finally:
@@ -132,7 +137,13 @@ def write_report(path, findings, now):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["dashboard"]:
+        from network_watch_dashboard import main as dashboard_main
+        return dashboard_main(sys.argv[2:])
+
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog="Run with dashboard --help for the local browser interface.",
+    )
     parser.add_argument("--policy", required=True, type=Path)
     parser.add_argument("--events", required=True, type=Path)
     parser.add_argument("--report", type=Path, help="Write a Markdown replay report")
