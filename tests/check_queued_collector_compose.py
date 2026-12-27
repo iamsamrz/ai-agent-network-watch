@@ -104,6 +104,18 @@ def main():
                 delivered = [row for row in reversed(rows) if row["app"] == app]
                 assert [row["event_id"] for row in delivered] == expected[app]
                 assert [row["outcome"] for row in delivered] == ["allowed", "blocked"]
+            report_directory = env.get("WATCH_QUEUE_REPORT_DIRECTORY")
+            if report_directory:
+                report = {
+                    "image": env.get("WATCH_IMAGE"),
+                    "queued_event_ids": expected,
+                    "delivered_events": list(reversed(rows)),
+                }
+                output = Path(report_directory)
+                output.mkdir(parents=True, exist_ok=True)
+                (output / "queue-recovery.json").write_text(
+                    json.dumps(report, indent=2) + "\n", encoding="utf-8"
+                )
             print("Verified both sample apps queued two events during a Docker collector outage; "
                   "recovery delivered all four stable IDs exactly once, including lost-ack retries.")
         finally:
