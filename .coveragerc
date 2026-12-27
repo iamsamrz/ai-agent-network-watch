@@ -6,6 +6,7 @@ include =
     */network_watch_adapter.py
     */network_watch_dashboard/__init__.py
     */network_watch_dashboard/live.py
+    */network_watch_dashboard/collector.py
     */network_watch_dashboard/languages.py
 
 [report]

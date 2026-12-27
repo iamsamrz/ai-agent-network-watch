@@ -1,0 +1,15 @@
+services:
+  watch:
+    image: ${WATCH_IMAGE:-ai-agent-network-watch:local}
+    build: .
+    command: ["dashboard", "--container-network", "--collector-policy", "/config/policy.json", "--db", "/data/watch.sqlite3"]
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      WATCH_COLLECTOR_TOKENS: ${WATCH_COLLECTOR_TOKENS:?Set one token per policy app}
+    volumes:
+      - watch-data:/data
+      - ${WATCH_POLICY:-./examples/collector-policy.json}:/config/policy.json:ro
+
+volumes:
+  watch-data:
