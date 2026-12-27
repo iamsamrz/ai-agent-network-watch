@@ -6,6 +6,11 @@ on:
     branches: [main]
     tags: ["v*.*.*"]
   workflow_dispatch:
+    inputs:
+      report_release:
+        description: Release tag to verify and collect two-app incident reports
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -77,7 +82,7 @@ jobs:
             jq -e '[.manifests[].platform | [.os, .architecture]] | sort == [["linux","amd64"],["linux","arm64"]]'
 
   verify-public:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.report_release == ''
     strategy:
       fail-fast: false
       matrix:
@@ -143,6 +148,9 @@ jobs:
 
   verify-release:
     needs: release-image
+    if: >-
+      ${{ !cancelled() && (needs.release-image.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && inputs.report_release != '')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -153,27 +161,48 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
+    env:
+      RELEASE_TAG: ${{ inputs.report_release || github.ref_name }}
     steps:
+      - name: Validate the requested release tag
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          ref: refs/tags/${{ inputs.report_release }}
+          path: release
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Pull the public release and check its version
         run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           docker_config="$(mktemp -d)"
           echo "DOCKER_CONFIG=$docker_config" >> "$GITHUB_ENV"
-          release_image="$IMAGE:$GITHUB_REF_NAME"
+          release_image="$IMAGE:$RELEASE_TAG"
           echo "WATCH_IMAGE=$release_image" >> "$GITHUB_ENV"
           DOCKER_CONFIG="$docker_config" docker pull "$release_image"
           test "$(docker image inspect "$release_image" --format '{{.Os}}/{{.Architecture}}')" = "linux/${{ matrix.arch }}"
-          test "$(docker run --rm --entrypoint python "$release_image" -c 'from importlib.metadata import version; print(version("ai-agent-network-watch"))')" = "${GITHUB_REF_NAME#v}"
+          test "$(docker run --rm --entrypoint python "$release_image" -c 'from importlib.metadata import version; print(version("ai-agent-network-watch"))')" = "${RELEASE_TAG#v}"
       - name: Verify the full two-app demo from the release checkout
         env:
           WATCH_VERIFY_PUBLISHED_IMAGE: "1"
+          WATCH_REPORT_DIRECTORY: ${{ runner.temp }}/incident-reports
         run: |
           python -m pip install playwright
           python -m playwright install chromium
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            cp tests/check_collector_compose.py release/tests/check_collector_compose.py
+            cd release
+          fi
+          test "$(git describe --tags --exact-match HEAD)" = "$RELEASE_TAG"
           python tests/check_collector_compose.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: two-app-incidents-${{ env.RELEASE_TAG }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/incident-reports/*
+          if-no-files-found: error

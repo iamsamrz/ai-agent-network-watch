@@ -257,6 +257,13 @@ def verify_stack(directory):
         wait_for_collector()
         assert inspect(browser.new_page(), alerts, Path(directory)) == before
         check_retention(compose, browser, records, secret, Path(directory))
+        report_directory = os.environ.get("WATCH_REPORT_DIRECTORY")
+        if report_directory:
+            output = Path(report_directory)
+            output.mkdir(parents=True, exist_ok=True)
+            for name, report in before.items():
+                assert secret.encode() not in report
+                (output / name).write_bytes(report)
         browser.close()
         print("Both apps: two allowed events, two blocked alerts, and four identical downloads after restart and recreation.")
 
