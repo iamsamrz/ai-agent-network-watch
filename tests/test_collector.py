@@ -1,4 +1,5 @@
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
@@ -135,6 +136,44 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(self.request(route, body=json.dumps(self.policy), headers=headers)[0], 503)
         self.server.collector = None
         self.assertEqual(self.request(route, body="{}", headers=headers)[0], 404)
+
+    def test_metrics_lag_stale_counters_and_legacy_schema(self):
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("DROP TABLE collected_event")
+            db.execute("""CREATE TABLE collected_event (
+                id INTEGER PRIMARY KEY, app TEXT NOT NULL, event_id TEXT NOT NULL,
+                request_id TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL,
+                outcome TEXT NOT NULL, received_at TEXT NOT NULL, finding TEXT,
+                UNIQUE(app, event_id)
+            )""")
+        collector = Collector(self.database, self.policy, TOKENS)
+        self.server.collector = collector
+        now = datetime.now(timezone.utc)
+        payload = self.request("/metrics")[1].decode()
+        self.assertIn('watch_collector_app_stale{app="inventory-app"} 1', payload)
+        self.assertNotIn('watch_collector_event_lag_seconds{app=', payload)
+        date = (now - timedelta(seconds=3)).isoformat()
+        event = dict(self.event, target="invalid.tool", sent_at=date)
+        self.assertEqual(self.post(event)[0], 201)
+        self.assertEqual(self.post(event)[0], 200)
+        self.assertEqual(self.post(dict(event, sent_at=now.isoformat()))[0], 422)
+        self.assertEqual(self.post(dict(event, event_id="future",
+                                        sent_at=(now + timedelta(hours=1)).isoformat()))[0], 422)
+        payload = self.request("/metrics")[1].decode()
+        self.assertIn('watch_collector_app_stale{app="inventory-app"} 0', payload)
+        self.assertIn('watch_collector_events_total{app="inventory-app"} 1', payload)
+        self.assertIn('watch_collector_alerts_total{app="inventory-app"} 1', payload)
+        self.assertIn('watch_collector_dropped_events_total{reason="invalid"} 2', payload)
+        self.assertRegex(payload, r'watch_collector_event_lag_seconds\{app="inventory-app"\} 3\.')
+        later = collector.metrics(now + timedelta(minutes=3))
+        self.assertIn('watch_collector_app_stale{app="inventory-app"} 1', later)
+        self.assertEqual(self.request("/metrics", headers={"Host": "remote.invalid"})[0], 400)
+        with patch.object(collector, "metrics", side_effect=sqlite3.OperationalError):
+            self.assertEqual(self.request("/metrics")[0], 503)
+        self.server.collector = Collector(self.database, self.policy, TOKENS)
+        payload = self.request("/metrics")[1].decode()
+        self.assertIn('watch_collector_alerts_total{app="inventory-app"} 1', payload)
+        self.assertIn('watch_collector_dropped_events_total{reason="invalid"} 0', payload)
 
     def test_configuration_validation(self):
         for tokens in ({}, [], dict.fromkeys(TOKENS, "x" * 32), dict(TOKENS, **{"inventory-app": "short"})):

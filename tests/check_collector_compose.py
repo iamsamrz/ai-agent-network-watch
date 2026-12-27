@@ -8,8 +8,9 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
-from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -18,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 from examples.collector_demo import run
 
 URL = "http://127.0.0.1:8765"
+GRAFANA = "http://127.0.0.1:3000"
 
 
 @contextmanager
@@ -25,7 +27,7 @@ def stack():
     project = "watch-collector-" + secrets.token_hex(4)
 
     def compose(*args):
-        subprocess.run(["docker", "compose", "-p", project, *args], cwd=ROOT, check=True)
+        subprocess.run(["docker", "compose", "-p", project, "--profile", "observability", *args], cwd=ROOT, check=True)
 
     try:
         compose("up", "-d", "--build")
@@ -105,19 +107,95 @@ def check_policy_lab(page):
     expect(lab.get_by_role("status")).to_have_text("4 events evaluated · 0 new · 0 cleared · 2 unchanged")
     print("Policy Lab: one new, one cleared, and one unchanged alert for the sample proposal.")
 
+
+def query(expression, label=None):
+    proxy = f"{GRAFANA}/api/datasources/proxy/uid/agent-watch-prometheus/api/v1/query"
+    with urlopen(f"{proxy}?{urlencode({'query': expression})}", timeout=5) as response:
+        data = json.load(response)
+    assert data["status"] == "success", data
+    return {row["metric"].get(label): float(row["value"][1]) for row in data["data"]["result"]}
+
+
+def wait_for(description, check):
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        try:
+            if check():
+                return
+        except OSError:
+            pass
+        time.sleep(0.5)
+    raise AssertionError(f"Timed out waiting for {description}")
+
+
+def check_grafana(browser, dashboard):
+    def drop(body, expected):
+        request = Request(URL + "/api/collector/events", body, {"Content-Type": "application/json"})
+        try:
+            urlopen(request, timeout=5).close()
+        except HTTPError as error:
+            assert error.code == expected
+            error.close()
+        else:
+            raise AssertionError(f"Expected HTTP {expected}")
+
+    drop(b"{", 400)
+    drop(b'{"app":"inventory-app"}', 401)
+    panels = {panel["title"]: panel["targets"][0]["expr"] for panel in dashboard["panels"]}
+    assert set(panels) == {"Event lag", "Dropped events", "Stale apps", "Alert rate"}
+    apps = {"inventory-app", "change-review-app"}
+
+    def reports_lag():
+        values = query(panels["Event lag"], "app")
+        return values.keys() == apps and all(3 <= value < 5 for value in values.values())
+
+    wait_for("three-second lag for both apps", reports_lag)
+    wait_for("drop counters", lambda: query(panels["Dropped events"], "reason") == {
+        "malformed": 1, "unauthorized": 1, "invalid": 0, "unavailable": 0,
+    })
+    wait_for("both apps fresh", lambda: query(panels["Stale apps"], "app") == dict.fromkeys(apps, 0))
+    wait_for("positive alert rates", lambda: (
+        (values := query(panels["Alert rate"], "app")).keys() == apps and all(rate > 0 for rate in values.values())
+    ))
+    wait_for("only inventory app stale", lambda: query(panels["Stale apps"], "app") == {
+        "inventory-app": 1, "change-review-app": 0,
+    })
+    page = browser.new_page()
+    page.goto(f"{GRAFANA}/d/agent-watch-collector")
+    for title in panels:
+        expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible(timeout=20000)
+    print("Grafana: verified event lag, drop counters, fresh-to-stale transition, and positive alert rates for both sample apps.")
+
 def main():
     os.environ["WATCH_COLLECTOR_TOKENS"] = json.dumps({
         app: secrets.token_urlsafe(32) for app in ("inventory-app", "change-review-app")
     })
-    with stack() as compose, sync_playwright() as playwright, TemporaryDirectory() as directory:
+    with TemporaryDirectory() as directory:
+        verify_stack(Path(directory))
+
+
+def verify_stack(directory):
+    policy = json.loads((ROOT / "examples/collector-policy.json").read_text())
+    policy["inventory-app"]["heartbeat_seconds"] = 25
+    path = directory / "policy.json"
+    path.write_text(json.dumps(policy))
+    os.environ["WATCH_POLICY"] = str(path)
+    with stack() as compose, sync_playwright() as playwright:
         wait_for_collector()
-        records = run()
+        with_policy = "watch_collector_app_stale"
+        wait_for("Prometheus baseline through Grafana", lambda: query(with_policy, "app") == {
+            "inventory-app": 1, "change-review-app": 1,
+        })
+        with urlopen(f"{GRAFANA}/api/dashboards/uid/agent-watch-collector", timeout=10) as response:
+            dashboard = json.load(response)["dashboard"]
+        records = run(lag_seconds=3)
         assert [row["finding"] for row in records] == [
             None, "EGRESS_OUTSIDE_POLICY", None, "TOOL_OUTSIDE_POLICY",
         ]
         alerts = [row for row in records if row["finding"]]
         browser = playwright.chromium.launch()
         page = browser.new_page()
+        check_grafana(browser, dashboard)
         before = inspect(page, alerts, Path(directory))
         check_policy_lab(page)
         compose("restart", "watch")

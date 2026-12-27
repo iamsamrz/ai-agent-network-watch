@@ -1,11 +1,12 @@
 """Send fictional decision metadata from two apps to the loopback collector."""
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
 
-def run():
+def run(*, lag_seconds=0):
     tokens = json.loads(os.environ["WATCH_COLLECTOR_TOKENS"])
     samples = {
         "inventory-app": [("tool_call", "inventory.read", "allowed"),
@@ -18,7 +19,8 @@ def run():
         request_id = uuid4().hex
         for kind, target, outcome in decisions:
             event = dict(version=1, app=app, event_id=uuid4().hex, request_id=request_id,
-                         kind=kind, target=target, outcome=outcome)
+                         kind=kind, target=target, outcome=outcome,
+                         sent_at=(datetime.now(timezone.utc) - timedelta(seconds=lag_seconds)).isoformat())
             request = Request("http://127.0.0.1:8765/api/collector/events", json.dumps(event).encode(),
                               {"Content-Type": "application/json", "Authorization": f"Bearer {tokens[app]}"})
             with urlopen(request, timeout=10) as response:
