@@ -21,7 +21,7 @@ STATIC = {
 def replay(sample):
     policy = read_policy(SAMPLES / "policy.json")
     findings = evaluate(SAMPLES / f"{sample}.jsonl", policy, REPLAY_TIME)
-    return sorted(findings)
+    return sorted(policy), sorted(findings)
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -36,16 +36,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
             payload = (ROOT / resource).read_bytes()
         elif self.path in REPLAYS:
             content_type = "application/json; charset=utf-8"
+            applications, result = replay(REPLAYS[self.path])
             findings = [
                 {"app": app, "code": code, "outcome": outcome}
-                for app, code, outcome in replay(REPLAYS[self.path])
+                for app, code, outcome in result
             ]
-            payload = json.dumps({"findings": findings}).encode("utf-8")
+            payload = json.dumps({"applications": applications, "findings": findings}).encode("utf-8")
         elif self.path.endswith(".md") and self.path[:-3] in REPLAYS:
             sample = REPLAYS[self.path[:-3]]
             content_type = "text/markdown; charset=utf-8"
             filename = "healthy-replay.md" if sample == "healthy" else f"{sample}.md"
-            payload = render_report(replay(sample), REPLAY_TIME).encode("utf-8")
+            _, findings = replay(sample)
+            payload = render_report(findings, REPLAY_TIME).encode("utf-8")
         else:
             self.send_error(404)
             return

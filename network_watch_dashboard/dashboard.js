@@ -11,6 +11,51 @@ const labels = {
 const replayNames = { healthy: "Healthy", "red-team": "Red-team" };
 const alertKey = ({ app, code, outcome }) => JSON.stringify([app, code, outcome]);
 let active = new Map();
+let opened = 0;
+let cleared = 0;
+let replaysRun = 0;
+const snapshots = [];
+const activity = [];
+
+function renderHistory() {
+  const filter = byId("activity-filter").value;
+  const visible = activity.filter(({ action }) => filter === "all" || action.toLowerCase() === filter);
+  byId("history").replaceChildren(...visible.map(({ finding, action }) => item(finding, action)));
+  byId("history-empty").hidden = visible.length > 0;
+}
+
+function renderTelemetry(name, apps, findings) {
+  replaysRun += 1;
+  snapshots.push({ name, count: findings.length });
+  if (snapshots.length > 8) snapshots.shift();
+  const max = Math.max(1, ...snapshots.map(({ count }) => count));
+  byId("timeline").replaceChildren(...snapshots.map((snapshot) => {
+    const row = document.createElement("li");
+    const meter = document.createElement("meter");
+    meter.max = max;
+    meter.value = snapshot.count;
+    const label = replayNames[snapshot.name];
+    meter.setAttribute("aria-label", `${label}: ${snapshot.count} findings`);
+    row.append(`${snapshot.count}`, meter, label);
+    return row;
+  }));
+  const counts = new Map(apps.map((app) => [app, 0]));
+  for (const { app } of findings) counts.set(app, (counts.get(app) ?? 0) + 1);
+  byId("applications").replaceChildren(...Array.from(counts, ([app, count]) => {
+    const row = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = app;
+    const detail = document.createElement("span");
+    detail.textContent = count ? `${count} active findings` : "No active findings";
+    row.append(name, detail);
+    return row;
+  }));
+  byId("apps-empty").hidden = true;
+  byId("timeline-empty").hidden = true;
+  byId("opened-count").textContent = opened;
+  byId("cleared-count").textContent = cleared;
+  byId("replay-count").textContent = replaysRun;
+}
 
 function item(finding, action) {
   const row = document.createElement("li");
@@ -29,15 +74,21 @@ async function showReplay(name) {
   if (!response.ok) throw new Error("Replay unavailable");
   const data = await response.json();
   const next = new Map(data.findings.map((finding) => [alertKey(finding), finding]));
-  const history = byId("history");
   for (const [key, finding] of next) {
-    if (!active.has(key)) history.prepend(item(finding, "Opened"));
+    if (!active.has(key)) {
+      activity.unshift({ finding, action: "Opened" });
+      opened += 1;
+    }
   }
   for (const [key, finding] of active) {
-    if (!next.has(key)) history.prepend(item(finding, "Cleared"));
+    if (!next.has(key)) {
+      activity.unshift({ finding, action: "Cleared" });
+      cleared += 1;
+    }
   }
-  while (history.childElementCount > 30) history.lastElementChild.remove();
-  byId("history-empty").hidden = history.childElementCount > 0;
+  if (activity.length > 30) activity.length = 30;
+  renderHistory();
+  renderTelemetry(name, data.applications, data.findings);
   active = next;
   byId("findings").replaceChildren(...data.findings.map((finding) => item(finding)));
   byId("count").textContent = next.size;
@@ -65,3 +116,4 @@ async function run(replays) {
 byId("healthy").addEventListener("click", () => run(["healthy"]));
 byId("red-team").addEventListener("click", () => run(["red-team"]));
 byId("sequence").addEventListener("click", () => run(["healthy", "red-team", "healthy"]));
+byId("activity-filter").addEventListener("change", renderHistory);
