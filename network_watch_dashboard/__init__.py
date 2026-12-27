@@ -12,7 +12,7 @@ import sys
 from threading import Lock
 
 from ai_agent_network_watch import evaluate, read_policy, render_report, timestamp
-from network_watch_dashboard.collector import Collector, markdown
+from network_watch_dashboard.collector import DEFAULT_RETENTION_SECONDS, Collector, markdown
 from network_watch_dashboard.live import LiveMonitor
 from network_watch_dashboard.languages import PROGRAMS, run_language
 
@@ -254,6 +254,8 @@ def main(argv):
     parser.add_argument("--events", type=Path, help="Live audit snapshot (JSON Lines)")
     parser.add_argument("--policy", type=Path, help="Policy for the live snapshot")
     parser.add_argument("--collector-policy", type=Path, help="Enable HTTP collection using this policy")
+    parser.add_argument("--collector-retention-seconds", type=int, default=DEFAULT_RETENTION_SECONDS,
+                        help="Collector event retention in seconds (default: 30 days)")
     parser.add_argument("--db", type=Path, default=Path("watch-incidents.sqlite3"))
     parser.add_argument("--interval", type=int, default=5, help="Live polling interval in seconds")
     args = parser.parse_args(argv)
@@ -272,9 +274,15 @@ def main(argv):
         collector = None
         if args.collector_policy:
             tokens = json.loads(os.environ.get("WATCH_COLLECTOR_TOKENS", "{}"))
-            collector = Collector(args.db, read_policy(args.collector_policy), tokens)
+            collector = Collector(
+                args.db, read_policy(args.collector_policy), tokens, args.collector_retention_seconds,
+            )
         bind = "0.0.0.0" if args.container_network else "127.0.0.1"
-        with ThreadingHTTPServer((bind, args.port), DashboardHandler) as server, monitor or nullcontext():
+        with (
+            ThreadingHTTPServer((bind, args.port), DashboardHandler) as server,
+            monitor or nullcontext(),
+            collector or nullcontext(),
+        ):
             server.monitor = monitor
             server.collector = collector
             server.metrics_host = f"watch:{server.server_port}" if args.container_network else None

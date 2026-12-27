@@ -90,8 +90,7 @@ with the header `Authorization: Bearer <app-token>`.
 ```
 
 Supported event kinds are `tool_call`, `egress`, and `guardrail`. Send a
-tool name or hostname as the target. Keep tool arguments, full URLs, and
-credentials out of event data. The collector records server receipt time.
+tool name or hostname as the target. Send non-sensitive metadata in the required fields. See the redaction rules below. The collector records server receipt time.
 Reuse an event ID for retries of the same event and a request ID to group
 related events. New events return HTTP 201 and exact retries return HTTP
 200 without duplicating the timeline. A conflicting reuse returns HTTP 422.
@@ -100,8 +99,32 @@ The collector records policy findings separately from the application's
 reported outcome. Its findings are historical records, so an allowed
 event does not erase an earlier alert. The legacy snapshot monitor still
 tracks alert opens and clears. The collector view shows the latest 100
-events and the local database retains earlier events. Dashboard and report
+events and the local database retains earlier events until they expire. Dashboard and report
 reads are local, and the Compose port is published on loopback.
+
+### Sensitive fields and retention
+
+Collector events can include an optional `context` object. The collector
+discards the entire object before writing to SQLite or returning a response.
+Use it for optional structured fields such as headers, tokens, arguments,
+cookies, or payloads. For HTTP(S) egress targets, the collector extracts and
+stores only the hostname. The username, password, port, path, query, and
+fragment are discarded. The stored metadata, including app name, event
+and request IDs, and tool name, must use non-sensitive identifiers. Use
+synthetic secrets when testing the app.
+
+The collector retains event rows and incident exports for **30 days** by
+default, measured from server receipt. Set
+`WATCH_COLLECTOR_RETENTION_SECONDS` before starting or recreating Compose,
+or pass `--collector-retention-seconds` to the dashboard CLI. The accepted
+range is one second through 365 days. The collector prunes expired rows at
+startup and at least every 30 seconds while running. Expired incident URLs
+return 404, and retries are deduplicated while the original event is retained.
+Aggregate event and alert counters remain available for rate calculations.
+
+These controls apply to the HTTP collector database and the exports it
+generates. Keep the configured policy, producer logs, external backups,
+and existing exports under their own retention and access controls.
 
 ## Prometheus and Grafana
 
