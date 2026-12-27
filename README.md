@@ -10,7 +10,7 @@ then install it in your virtual environment. The archive on the same release
 page contains the fictional sample files in `examples/`.
 
 ```sh
-python -m pip install ./ai_agent_network_watch-1.3.0-py3-none-any.whl
+python -m pip install ./ai_agent_network_watch-1.4.0-py3-none-any.whl
 ai-agent-network-watch --help
 ```
 
@@ -46,6 +46,50 @@ Publish bounded snapshots atomically. A valid snapshot that no longer contains
 a finding clears its incident. An invalid or unavailable snapshot preserves the
 last state and displays a telemetry error. If you want JSON alerts on stdout,
 use the CLI's `--watch` mode below.
+
+## Connect a Python application
+
+Record your app's decisions at the point where it authorizes tool calls or
+network requests. The adapter records metadata and leaves execution and
+enforcement to your app.
+
+```python
+from network_watch_adapter import AuditAdapter
+
+audit = AuditAdapter("current-events.jsonl", "my-assistant")
+audit.heartbeat()  # Refresh periodically, even when the app is idle.
+audit.tool_call("inventory.read", outcome="allowed")
+audit.network_request("https://inventory.example.test/v1/items", outcome="allowed")
+```
+
+Use the same application name in your policy and start the dashboard with
+`--policy` and `--events` as shown above. The adapter publishes atomically and
+keeps up to 500 decision records from the last 300 seconds by default. Schedule
+heartbeats faster than the policy timeout. Each heartbeat republishes the
+snapshot and removes expired records. Use one adapter instance per snapshot.
+Starting a new adapter instance begins a new audit window when it first
+publishes, while the dashboard's SQLite history persists.
+
+Network records contain only the hostname and decision, with no request
+paths, credentials, headers, or bodies. Tool records contain the name and
+decision. Mark a failed decision as blocked only if your app actually denied
+it. The audit decision does not represent the eventual HTTP or tool response.
+
+### Run the sample app
+
+Install the wheel, then run these from the source archive directory:
+
+```sh
+python examples/adapter_sample.py --exercise --events sample-audit.jsonl
+ai-agent-network-watch dashboard --policy examples/adapter-policy.json \
+  --events sample-audit.jsonl --db sample-incidents.sqlite3
+```
+
+The sample reads fictional inventory and makes an allowed request to its own
+loopback fixture. Exercise mode also records a blocked write and a blocked
+request to a fictional external host. Only the local request is sent.
+**Live incident history** should show two alerts. In another terminal, rerun
+the sample without `--exercise` to publish the healthy snapshot and clear them.
 
 ## Try it
 

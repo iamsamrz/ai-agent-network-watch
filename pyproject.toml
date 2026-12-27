@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-agent-network-watch"
-version = "1.3.0"
+version = "1.4.0"
 description = "Read-only monitoring and audit replay for AI applications"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -17,7 +17,7 @@ Issues = "https://github.com/iamsamrz/ai-agent-network-watch/issues"
 ai-agent-network-watch = "ai_agent_network_watch:main"
 
 [tool.setuptools]
-py-modules = ["ai_agent_network_watch"]
+py-modules = ["ai_agent_network_watch", "network_watch_adapter"]
 
 packages = ["network_watch_dashboard"]
 

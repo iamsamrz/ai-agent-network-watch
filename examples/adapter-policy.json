@@ -1,0 +1,7 @@
+{
+  "sample-inventory-app": {
+    "tools": ["inventory.read"],
+    "egress_hosts": ["127.0.0.1"],
+    "heartbeat_seconds": 120
+  }
+}
