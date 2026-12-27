@@ -14,6 +14,17 @@ python -m pip install ./ai_agent_network_watch-1.6.0-py3-none-any.whl
 ai-agent-network-watch --help
 ```
 
+## Run with Docker
+
+```sh
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/iamsamrz/ai-agent-network-watch:latest
+```
+
+Open http://127.0.0.1:8765, pick an option under **Language example**, then
+select **Run language example**. The image includes the shell, Java JDK, C++
+and C compilers, and Flex. It runs on Linux AMD64 and ARM64. Use the loopback
+port mapping shown above for the local dashboard.
+
 ## Local dashboard
 
 ```sh

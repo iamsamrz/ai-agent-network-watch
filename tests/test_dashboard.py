@@ -146,6 +146,16 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(watch.main(), 0)
         self.assertRegex(output.getvalue(), r"Dashboard: http://127\.0\.0\.1:\d+")
 
+    def test_container_binding_preserves_loopback_browser_url(self):
+        output = io.StringIO()
+        with patch.object(dashboard, "ThreadingHTTPServer") as server_type, redirect_stdout(output):
+            server = server_type.return_value.__enter__.return_value
+            server.server_port = 8765
+            server.serve_forever.side_effect = KeyboardInterrupt
+            self.assertEqual(dashboard.main(["--container-network"]), 0)
+        server_type.assert_called_once_with(("0.0.0.0", 8765), dashboard.DashboardHandler)
+        self.assertIn("http://127.0.0.1:8765", output.getvalue())
+
     def test_cli_reports_invalid_or_unavailable_port(self):
         errors = io.StringIO()
         with redirect_stderr(errors), self.assertRaises(SystemExit) as exit_code:

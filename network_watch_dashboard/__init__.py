@@ -136,6 +136,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765, help="Local port (default: 8765)")
+    parser.add_argument(
+        "--container-network", action="store_true",
+        help="Listen on the container network; publish its port on host loopback only",
+    )
     parser.add_argument("--events", type=Path, help="Live audit snapshot (JSON Lines)")
     parser.add_argument("--policy", type=Path, help="Policy for the live snapshot")
     parser.add_argument("--db", type=Path, default=Path("watch-incidents.sqlite3"))
@@ -153,7 +157,8 @@ def main(argv):
         monitor = (
             LiveMonitor(args.events, args.policy, args.db, args.interval) if args.events else None
         )
-        with ThreadingHTTPServer(("127.0.0.1", args.port), DashboardHandler) as server, monitor or nullcontext():
+        bind = "0.0.0.0" if args.container_network else "127.0.0.1"
+        with ThreadingHTTPServer((bind, args.port), DashboardHandler) as server, monitor or nullcontext():
             server.monitor = monitor
             server.language_lock = Lock()
             server.language_reports = {}
