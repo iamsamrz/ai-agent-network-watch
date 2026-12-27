@@ -11,10 +11,9 @@ from threading import Event, Lock, Thread
 from urllib.parse import urlsplit
 
 from ai_agent_network_watch import decision_code, timestamp, validate_policy
+from network_watch_adapter import IDENTIFIER, TARGET
 
 
-IDENTIFIER = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}")
-TARGET = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,253}")
 KINDS = {"tool_call", "egress", "guardrail"}
 
 

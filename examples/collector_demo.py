@@ -8,8 +8,13 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 
-
 HEALTHY_TOOLS = {"inventory-app": "inventory.read", "change-review-app": "change.review"}
+SAMPLE_DECISIONS = {
+    "inventory-app": [("tool_call", "inventory.read", "allowed"),
+                      ("egress", "unapproved.example.invalid", "blocked")],
+    "change-review-app": [("egress", "review.example.invalid", "allowed"),
+                          ("tool_call", "change.apply", "blocked")],
+}
 
 
 def send(event, token):
@@ -26,16 +31,11 @@ def emit_healthy(app, token):
         "sent_at": datetime.now(timezone.utc).isoformat(),
     }, token)
 
+
 def run(*, lag_seconds=0, sensitive_marker=None):
     tokens = json.loads(os.environ["WATCH_COLLECTOR_TOKENS"])
-    samples = {
-        "inventory-app": [("tool_call", "inventory.read", "allowed"),
-                          ("egress", "unapproved.example.invalid", "blocked")],
-        "change-review-app": [("egress", "review.example.invalid", "allowed"),
-                              ("tool_call", "change.apply", "blocked")],
-    }
     records = []
-    for app, decisions in samples.items():
+    for app, decisions in SAMPLE_DECISIONS.items():
         request_id = uuid4().hex
         for kind, target, outcome in decisions:
             event = dict(version=1, app=app, event_id=uuid4().hex, request_id=request_id,
