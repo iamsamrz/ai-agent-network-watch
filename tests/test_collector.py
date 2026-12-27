@@ -175,6 +175,55 @@ class CollectorTests(unittest.TestCase):
         self.assertIn('watch_collector_alerts_total{app="inventory-app"} 1', payload)
         self.assertIn('watch_collector_dropped_events_total{reason="invalid"} 0', payload)
 
+    def test_redaction_precedes_persistence_and_exports(self):
+        secret = "fictional-do-not-store"
+        event = dict(self.event, kind="egress", outcome="blocked",
+                     target=f"https://user:{secret}@forbidden.example/private?token={secret}#{secret}",
+                     context={"request": {"headers": {"Authorization": secret}}, "api_key": secret})
+        status, data = self.post(event)
+        self.assertEqual(status, 201)
+        row = json.loads(data)
+        self.assertEqual(row["target"], "forbidden.example")
+        self.assertNotIn("context", row)
+        self.assertEqual(self.post(dict(event, context={"different_secret": "rotated"}))[0], 200)
+        self.assertEqual(self.post(dict(event, event_id="bad", context="invalid"))[0], 422)
+        status, body = self.post(dict(event, sent_at=secret))
+        self.assertEqual(status, 422)
+        self.assertNotIn(secret.encode(), body)
+        self.assertEqual(self.post(dict(event, event_id="bad", target="https://[broken"))[0], 422)
+        self.assertEqual(self.post(dict(event, event_id="bad", target=f"ftp://user:{secret}@host"))[0], 422)
+        for suffix in ("md", "json"):
+            self.assertNotIn(secret.encode(), self.request(f"/api/collector/incidents/{row['id']}.{suffix}")[1])
+        self.assertNotIn(secret.encode(), self.database.read_bytes())
+
+    def test_retention_preserves_recent_exports_and_counter_history(self):
+        collector = Collector(self.database, self.policy, TOKENS, retention_seconds=60)
+        self.server.collector = collector
+        old, _ = collector.record(dict(self.event, target="unexpected.old", outcome="blocked"))
+        recent, _ = collector.record(dict(self.event, event_id="recent", target="unexpected.new", outcome="blocked"))
+        now = datetime.now(timezone.utc)
+        with closing(collector.connect()) as db, db:
+            db.execute("UPDATE collected_event SET received_at = ? WHERE id = ?",
+                       ((now - timedelta(seconds=70)).isoformat(), old["id"]))
+        self.assertEqual(collector.prune(now), 1)
+        self.assertEqual(self.request(f"/api/collector/incidents/{old['id']}.json")[0], 404)
+        self.assertEqual(self.request(f"/api/collector/incidents/{recent['id']}.md")[0], 200)
+        self.assertIn('watch_collector_alerts_total{app="inventory-app"} 2', collector.metrics(now))
+        self.assertEqual(collector.prune(now + timedelta(seconds=120)), 1)
+        new, _ = Collector(self.database, self.policy, TOKENS, 60).record(self.event)
+        self.assertGreater(new["id"], recent["id"])
+
+    def test_retention_retries_failed_sweep(self):
+        collector = self.server.collector
+        with patch.object(collector.stop_cleanup, "wait", side_effect=[False, False, True]), patch.object(
+            collector, "prune", side_effect=[sqlite3.OperationalError, 1]
+        ) as prune:
+            collector.cleanup_loop()
+        self.assertEqual(prune.call_count, 2)
+        self.assertIn("watch_collector_retention_errors_total 1", collector.metrics(datetime.now(timezone.utc)))
+        with self.assertRaises(ValueError):
+            Collector(self.database, self.policy, TOKENS, 0)
+
     def test_configuration_validation(self):
         for tokens in ({}, [], dict.fromkeys(TOKENS, "x" * 32), dict(TOKENS, **{"inventory-app": "short"})):
             with self.subTest(tokens=tokens), self.assertRaises(ValueError):

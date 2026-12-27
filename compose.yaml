@@ -2,7 +2,7 @@ services:
   watch:
     image: ${WATCH_IMAGE:-ai-agent-network-watch:local}
     build: .
-    command: ["dashboard", "--container-network", "--collector-policy", "/config/policy.json", "--db", "/data/watch.sqlite3"]
+    command: ["dashboard", "--container-network", "--collector-policy", "/config/policy.json", "--db", "/data/watch.sqlite3", "--collector-retention-seconds", "${WATCH_COLLECTOR_RETENTION_SECONDS:-2592000}"]
     ports:
       - "127.0.0.1:8765:8765"
     environment:

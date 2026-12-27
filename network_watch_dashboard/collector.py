@@ -1,13 +1,14 @@
 """Store authenticated audit metadata and export request timelines."""
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hmac import compare_digest
 from html import escape
 import json
 import re
 import sqlite3
 from collections import Counter
-from threading import Lock
+from threading import Event, Lock, Thread
+from urllib.parse import urlsplit
 
 from ai_agent_network_watch import decision_code, timestamp, validate_policy
 
@@ -17,8 +18,17 @@ TARGET = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,253}")
 KINDS = {"tool_call", "egress", "guardrail"}
 
 
+DEFAULT_RETENTION_SECONDS = 30 * 24 * 60 * 60
+
+
 class Collector:
-    def __init__(self, database, policy, tokens):
+    def __init__(self, database, policy, tokens, retention_seconds=DEFAULT_RETENTION_SECONDS):
+        if type(retention_seconds) is not int or not 1 <= retention_seconds <= 365 * 24 * 60 * 60:
+            raise ValueError("collector retention must be between 1 second and 365 days")
+        self.retention = timedelta(seconds=retention_seconds)
+        self.cleanup_interval = min(retention_seconds, 30)
+        self.stop_cleanup = Event()
+        self.cleanup_worker = Thread(target=self.cleanup_loop, name="collector-retention")
         if not isinstance(tokens, dict) or tokens.keys() != policy.keys():
             raise ValueError("collector needs one token per policy app")
         if any(not isinstance(token, str) or not re.fullmatch(r"[!-~]{32,256}", token)
@@ -45,10 +55,51 @@ class Collector:
                 CREATE INDEX IF NOT EXISTS collected_request
                     ON collected_event(app, request_id, id);
                 CREATE INDEX IF NOT EXISTS collected_app_history ON collected_event(app, id);
+                CREATE INDEX IF NOT EXISTS collected_receipt ON collected_event(received_at);
+                CREATE TABLE IF NOT EXISTS collector_totals (
+                    app TEXT PRIMARY KEY,
+                    events INTEGER NOT NULL,
+                    alerts INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS collector_sequence (
+                    name TEXT PRIMARY KEY,
+                    last_id INTEGER NOT NULL
+                );
             """)
             db.execute("BEGIN IMMEDIATE")
             if "sent_at" not in {row["name"] for row in db.execute("PRAGMA table_info(collected_event)")}:
                 db.execute("ALTER TABLE collected_event ADD COLUMN sent_at TEXT")
+            db.execute("""
+                INSERT OR IGNORE INTO collector_totals(app, events, alerts)
+                SELECT app, count(*), count(finding) FROM collected_event GROUP BY app
+            """)
+            db.execute("""
+                INSERT OR IGNORE INTO collector_sequence(name, last_id)
+                SELECT 'events', coalesce(max(id), 0) FROM collected_event
+            """)
+
+    def __enter__(self):
+        self.prune()
+        self.cleanup_worker.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.stop_cleanup.set()
+        self.cleanup_worker.join()
+
+    def cleanup_loop(self):
+        while not self.stop_cleanup.wait(self.cleanup_interval):
+            try:
+                self.prune()
+            except sqlite3.Error:
+                self.note_drop("cleanup_failed")
+
+    def prune(self, now=None):
+        cutoff = ((now or datetime.now(timezone.utc)) - self.retention).isoformat()
+        with closing(self.connect()) as db, db:
+            db.execute("PRAGMA secure_delete = ON")
+            return db.execute("DELETE FROM collected_event WHERE received_at < ?", (cutoff,)).rowcount
+
 
     def connect(self):
         db = sqlite3.connect(self.database)
@@ -67,16 +118,27 @@ class Collector:
             raise ValueError("event fields must be strings")
         app, event_id, request_id, kind, target, outcome = (event[key] for key in fields)
         required = {*fields, "version"}
-        if (event.keys() - {"sent_at"} != required
+        if (event.keys() - {"sent_at", "context"} != required
                 or type(event["version"]) is not int or event["version"] != 1):
             raise ValueError("expected the version 1 event fields")
         if not all(IDENTIFIER.fullmatch(value) for value in (event_id, request_id)):
             raise ValueError("invalid event or request ID")
+        if "context" in event and not isinstance(event["context"], dict):
+            raise ValueError("context must be an object")
+        if kind == "egress" and "://" in target:
+            try:
+                url = urlsplit(target)
+                target = (url.hostname or "").rstrip(".") if url.scheme in {"http", "https"} else ""
+            except ValueError:
+                raise ValueError("invalid network destination") from None
         if kind not in KINDS or outcome not in {"allowed", "blocked"} or not TARGET.fullmatch(target):
             raise ValueError("invalid kind, outcome, or metadata target")
         finding = decision_code(kind, target, outcome, self.policy[app])
         now = datetime.now(timezone.utc)
-        sent_at = timestamp(event["sent_at"]).astimezone(timezone.utc) if "sent_at" in event else None
+        try:
+            sent_at = timestamp(event["sent_at"]).astimezone(timezone.utc) if "sent_at" in event else None
+        except (ValueError, OverflowError):
+            raise ValueError("sent_at must be a valid timestamp with a time zone") from None
         if sent_at is not None and sent_at > now:
             raise ValueError("sent_at cannot be in the future")
         sent_at = sent_at.isoformat() if sent_at is not None else None
@@ -86,15 +148,24 @@ class Collector:
                 "SELECT * FROM collected_event WHERE app = ? AND event_id = ?", (app, event_id)
             ).fetchone()
             if existing is not None:
-                if existing["sent_at"] != sent_at or any(existing[key] != event[key] for key in fields):
+                if (existing["sent_at"] != sent_at or existing["target"] != target
+                        or any(existing[key] != event[key] for key in fields if key != "target")):
                     raise ValueError("event ID already belongs to different metadata")
                 return dict(existing), False
-            cursor = db.execute(
-                """INSERT INTO collected_event(app, event_id, request_id, kind, target, outcome, received_at, finding, sent_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (app, event_id, request_id, kind, target, outcome, now.isoformat(), finding, sent_at),
+            db.execute("UPDATE collector_sequence SET last_id = last_id + 1 WHERE name = 'events'")
+            incident_id = db.execute(
+                "SELECT last_id FROM collector_sequence WHERE name = 'events'"
+            ).fetchone()[0]
+            db.execute(
+                """INSERT INTO collected_event(id, app, event_id, request_id, kind, target, outcome, received_at, finding, sent_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (incident_id, app, event_id, request_id, kind, target, outcome, now.isoformat(), finding, sent_at),
             )
-            row = db.execute("SELECT * FROM collected_event WHERE id = ?", (cursor.lastrowid,)).fetchone()
+            db.execute("""
+                INSERT INTO collector_totals(app, events, alerts) VALUES (?, 1, ?)
+                ON CONFLICT(app) DO UPDATE SET events = events + 1, alerts = alerts + excluded.alerts
+            """, (app, int(finding is not None)))
+            row = db.execute("SELECT * FROM collected_event WHERE id = ?", (incident_id,)).fetchone()
             return dict(row), True
 
     def note_drop(self, reason):
@@ -105,8 +176,7 @@ class Collector:
         with closing(self.connect()) as db:
             db.execute("BEGIN")
             summaries = {row["app"]: row for row in db.execute("""
-                SELECT app, count(*) AS events, count(finding) AS alerts
-                FROM collected_event GROUP BY app
+                SELECT app, events, alerts FROM collector_totals
             """)}
             latest = {row["app"]: row for row in db.execute(
                 "SELECT app, received_at, sent_at FROM collected_event WHERE id IN "
@@ -124,6 +194,7 @@ class Collector:
             "last_seen_timestamp_seconds": ("gauge", "Last event receipt time, or zero if never seen.", []),
             "event_lag_seconds": ("gauge", "Receipt minus producer send time for the latest event, when supplied.", []),
             "app_stale": ("gauge", "One when no event was seen within the configured app interval.", []),
+            "retention_errors_total": ("counter", "Failed scheduled retention sweeps since collector start.", []),
             "dropped_events_total": ("counter", "Rejected intake requests since collector start.", []),
         }
         for app, rule in sorted(self.policy.items()):
@@ -140,6 +211,7 @@ class Collector:
                 samples["event_lag_seconds"] = (received - timestamp(event["sent_at"])).total_seconds()
             for name, value in samples.items():
                 series[name][2].append(f'{{app={label(app)}}} {value}')
+        series["retention_errors_total"][2].append(f' {drops["cleanup_failed"]}')
         for reason in ("malformed", "unauthorized", "invalid", "unavailable"):
             series["dropped_events_total"][2].append(f'{{reason={label(reason)}}} {drops[reason]}')
 

@@ -166,6 +166,56 @@ def check_grafana(browser, dashboard):
         expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible(timeout=20000)
     print("Grafana: verified event lag, drop counters, fresh-to-stale transition, and positive alert rates for both sample apps.")
 
+
+def check_retention(compose, browser, records, secret, directory):
+    alerts = [row for row in records if row["finding"]]
+    first_export = inspect(browser.new_page(), alerts, directory)
+    assert all(secret.encode() not in body for body in first_export.values())
+    assert all("context" not in row for row in records)
+    assert any(row["target"] == "unapproved.example.invalid" for row in records)
+    with urlopen(f"{URL}/api/collector/timeline", timeout=10) as response:
+        assert secret.encode() not in response.read()
+
+    database_check = """
+from pathlib import Path
+import sqlite3
+import sys
+files = list(Path('/data').glob('watch.sqlite3*'))
+assert files and all(sys.argv[1].encode() not in path.read_bytes() for path in files)
+with sqlite3.connect('/data/watch.sqlite3') as db:
+    assert db.execute('SELECT count(*) FROM collected_event').fetchone()[0] == int(sys.argv[2])
+"""
+    compose("exec", "-T", "watch", "python", "-c", database_check, secret, "4")
+    recent = run(sensitive_marker=secret)
+    recent_alerts = [row for row in recent if row["finding"]]
+
+    # Age only the first batch so cleanup is deterministic without sleeping for retention.
+    age_first_batch = """
+import sqlite3
+import sys
+with sqlite3.connect('/data/watch.sqlite3') as db:
+    db.execute('UPDATE collected_event SET received_at = ? WHERE id <= ?',
+               ('2000-01-01T00:00:00+00:00', int(sys.argv[1])))
+"""
+    compose("exec", "-T", "watch", "python", "-c", age_first_batch, str(max(row["id"] for row in records)))
+    os.environ["WATCH_COLLECTOR_RETENTION_SECONDS"] = "120"
+    compose("up", "-d", "--force-recreate", "--no-build", "watch")
+    wait_for_collector()
+    compose("exec", "-T", "watch", "python", "-c", database_check, secret, "4")
+    for old_alert in alerts:
+        for suffix in ("json", "md"):
+            try:
+                urlopen(f"{URL}/api/collector/incidents/{old_alert['id']}.{suffix}", timeout=10).close()
+            except HTTPError as error:
+                assert error.code == 404
+                error.close()
+            else:
+                raise AssertionError("Expired incident export still exists")
+    downloads = inspect(browser.new_page(), recent_alerts, directory)
+    assert all(secret.encode() not in body for body in downloads.values())
+    print("Data protection: both apps' fictional secrets were absent from SQLite, timeline, and all downloads. "
+          "Configured retention removed four aged events and left four recent events and their exports available.")
+
 def main():
     os.environ["WATCH_COLLECTOR_TOKENS"] = json.dumps({
         app: secrets.token_urlsafe(32) for app in ("inventory-app", "change-review-app")
@@ -188,7 +238,8 @@ def verify_stack(directory):
         })
         with urlopen(f"{GRAFANA}/api/dashboards/uid/agent-watch-collector", timeout=10) as response:
             dashboard = json.load(response)["dashboard"]
-        records = run(lag_seconds=3)
+        secret = "fictional-private-" + secrets.token_hex(12)
+        records = run(lag_seconds=3, sensitive_marker=secret)
         assert [row["finding"] for row in records] == [
             None, "EGRESS_OUTSIDE_POLICY", None, "TOOL_OUTSIDE_POLICY",
         ]
@@ -204,6 +255,7 @@ def verify_stack(directory):
         compose("up", "-d", "--force-recreate", "--no-build")
         wait_for_collector()
         assert inspect(browser.new_page(), alerts, Path(directory)) == before
+        check_retention(compose, browser, records, secret, Path(directory))
         browser.close()
         print("Both apps: two allowed events, two blocked alerts, and four identical downloads after restart and recreation.")
 
