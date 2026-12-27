@@ -1,7 +1,7 @@
 [run]
 branch = True
 patch = subprocess
-include = */watch.py
+include = */ai_agent_network_watch.py
 
 [report]
 fail_under = 95
