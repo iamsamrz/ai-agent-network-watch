@@ -48,3 +48,38 @@ jobs:
           if-no-files-found: error
       - name: Enforce 95% coverage minimum
         run: python -m coverage report
+
+  package:
+    name: Installable wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.9'
+      - name: Build and test the installed command
+        run: |
+          python -m pip install build
+          python -m build
+          python -m venv "$RUNNER_TEMP/watch-venv"
+          "$RUNNER_TEMP/watch-venv/bin/python" -m pip install --no-deps dist/*.whl
+          monitor="$RUNNER_TEMP/watch-venv/bin/ai-agent-network-watch"
+          cd "$RUNNER_TEMP"
+          "$monitor" --policy "$GITHUB_WORKSPACE/examples/policy.json" \
+            --events "$GITHUB_WORKSPACE/examples/healthy.jsonl" --at 2026-01-01T12:00:10Z
+          result=0
+          "$monitor" --policy "$GITHUB_WORKSPACE/examples/policy.json" \
+            --events "$GITHUB_WORKSPACE/examples/red-team-replay.jsonl" \
+            --at 2026-01-01T12:00:10Z --report replay.md > alerts.jsonl || result=$?
+          test "$result" -eq 3
+          test "$(wc -l < alerts.jsonl)" -eq 4
+          grep -Fx 'Findings: 4' replay.md
+      - name: Upload distributions
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error

@@ -1,0 +1,2 @@
+include examples/*.json examples/*.jsonl
+include .coveragerc watch.py

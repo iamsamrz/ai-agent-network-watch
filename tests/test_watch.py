@@ -1,3 +1,4 @@
+import html
 import io
 import json
 import os
@@ -12,7 +13,7 @@ from datetime import datetime, timezone
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
-import watch
+import ai_agent_network_watch as watch
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -22,9 +23,9 @@ COMMAND = [
 ]
 
 
-def replay(name):
+def replay(name, *arguments):
     return subprocess.run(
-        COMMAND + ["--events", str(EXAMPLES / name), "--at", "2026-01-01T12:00:10Z"],
+        COMMAND + ["--events", str(EXAMPLES / name), "--at", "2026-01-01T12:00:10Z", *arguments],
         capture_output=True, text=True, timeout=10,
     )
 
@@ -50,6 +51,37 @@ class MonitorTests(unittest.TestCase):
                 ("change-reviewer", "HEARTBEAT_MISSING_OR_STALE", "review"),
             },
         )
+
+    def test_markdown_report_preserves_exit_codes(self):
+        with TemporaryDirectory() as directory:
+            report = Path(directory) / "replay.md"
+            result = replay("red-team-replay.jsonl", "--report", str(report))
+            self.assertEqual(result.returncode, 3, result.stderr)
+            self.assertEqual(len(result.stdout.splitlines()), 4)
+            output = html.unescape(report.read_text(encoding="utf-8"))
+            self.assertIn("Findings: 4", output)
+            self.assertIn("| inventory-assistant | EGRESS_OUTSIDE_POLICY | blocked |", output)
+            self.assertIn("| change-reviewer | HEARTBEAT_MISSING_OR_STALE | review |", output)
+            result = replay("healthy.jsonl", "--report", str(report))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("No findings.", report.read_text(encoding="utf-8"))
+
+    def test_markdown_report_cannot_overwrite_inputs_or_run_in_watch_mode(self):
+        events = EXAMPLES / "healthy.jsonl"
+        before = events.read_bytes()
+        result = replay("healthy.jsonl", "--report", str(events))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("must be separate", result.stderr)
+        self.assertEqual(events.read_bytes(), before)
+        with TemporaryDirectory() as directory:
+            report = Path(directory) / "report.md"
+            result = subprocess.run(
+                COMMAND + ["--events", str(events), "--watch", "1", "--report", str(report)],
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("one-shot replay", result.stderr)
+            self.assertFalse(report.exists())
 
     def test_invalid_snapshot_exits_two(self):
         with TemporaryDirectory() as directory:
