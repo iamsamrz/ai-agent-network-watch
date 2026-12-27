@@ -220,15 +220,21 @@ jobs:
             echo "This release predates the alert recovery demo."
           fi
       - name: Verify both Python queues across a release collector outage
+        id: queue-recovery
         env:
           WATCH_VERIFY_PUBLISHED_IMAGE: "1"
+          WATCH_QUEUE_REPORT_DIRECTORY: ${{ runner.temp }}/queue-recovery-reports
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if [ -f release/tests/check_queued_collector_compose.py ]; then
+              cp tests/check_queued_collector_compose.py release/tests/check_queued_collector_compose.py
+            fi
             cd release
           fi
           if [ -f tests/check_queued_collector_compose.py ]; then
             python -m pip install --no-deps .
             python tests/check_queued_collector_compose.py
+            echo "report=true" >> "$GITHUB_OUTPUT"
           else
             echo "This release predates the queued collector demo."
           fi
@@ -243,4 +249,11 @@ jobs:
         with:
           name: alert-recovery-${{ env.RELEASE_TAG }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/alert-recovery-reports/alert-recovery.json
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.queue-recovery.outputs.report == 'true'
+        with:
+          name: queue-recovery-${{ env.RELEASE_TAG }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/queue-recovery-reports/queue-recovery.json
           if-no-files-found: error
