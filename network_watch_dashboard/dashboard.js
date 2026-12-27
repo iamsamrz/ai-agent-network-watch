@@ -225,3 +225,71 @@ async function updateCollector() {
 }
 
 updateCollector();
+
+async function setupPolicyLab() {
+  const response = await fetch("/api/collector/policy-lab");
+  if (!response.ok) return;
+  const { current, example } = await response.json();
+  const editor = byId("proposed-policy");
+  const results = byId("policy-lab-results");
+  const status = byId("policy-lab-status");
+  const run = byId("policy-lab-run");
+  function load(policy) {
+    editor.value = JSON.stringify(policy, null, 2);
+    results.hidden = true;
+    status.textContent = "";
+  }
+
+  load(current);
+  byId("policy-lab").hidden = false;
+  byId("policy-lab-nav").hidden = false;
+  byId("policy-lab-current").addEventListener("click", () => load(current));
+  if (Object.keys(current).sort().join() === Object.keys(example).sort().join()) {
+    const sample = byId("policy-lab-sample");
+    sample.hidden = false;
+    sample.addEventListener("click", () => load(example));
+  }
+  editor.addEventListener("input", () => {
+    results.hidden = true;
+    status.textContent = "";
+  });
+
+  byId("policy-lab-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submitted = editor.value;
+    run.disabled = true;
+    results.hidden = true;
+    status.textContent = "Comparing saved events…";
+    try {
+      const comparison = await fetch("/api/collector/policy-lab", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: submitted,
+      });
+      const data = await comparison.json();
+      if (!comparison.ok) throw new Error(data.error || "Comparison unavailable");
+      if (submitted !== editor.value) return;
+      status.textContent = `${data.evaluated} events evaluated · ${data.new.length} new · ${data.cleared.length} cleared · ${data.unchanged.length} unchanged`;
+      for (const category of ["new", "cleared", "unchanged"]) {
+        const rows = data[category].map((record) => {
+          const row = document.createElement("li");
+          const title = document.createElement("strong");
+          title.textContent = `${record.app} · ${record.target}`;
+          const detail = document.createElement("span");
+          const describe = (code) => code ? (labels[code] || code) : "No alert";
+          detail.textContent = `Current: ${describe(record.current_finding)} → Proposed: ${describe(record.proposed_finding)} · Request ${record.request_id}`;
+          row.append(title, detail);
+          return row;
+        });
+        byId(`policy-lab-${category}`).replaceChildren(...rows);
+      }
+      results.hidden = false;
+    } catch (error) {
+      if (submitted === editor.value) status.textContent = `Comparison failed: ${error.message}`;
+    } finally {
+      run.disabled = false;
+    }
+  });
+}
+
+setupPolicyLab().catch(() => {});

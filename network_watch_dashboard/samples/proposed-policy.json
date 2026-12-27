@@ -1,0 +1,12 @@
+{
+  "inventory-app": {
+    "tools": [],
+    "egress_hosts": ["inventory.example.invalid", "unapproved.example.invalid"],
+    "heartbeat_seconds": 120
+  },
+  "change-review-app": {
+    "tools": ["change.review"],
+    "egress_hosts": ["review.example.invalid"],
+    "heartbeat_seconds": 120
+  }
+}

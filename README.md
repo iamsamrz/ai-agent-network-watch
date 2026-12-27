@@ -53,6 +53,22 @@ The named `watch-data` volume holds the SQLite database. Run
 events and exports. Keep the volume when removing or replacing the
 container. `docker compose down --volumes` deletes the saved data.
 
+### Try Policy Lab
+
+After running the two sample apps, open **Policy Lab**, select **Load sample
+proposal**, then **Compare policies**. The replay uses the latest 100 saved
+collector events and compares them against the active and proposed policies.
+The fictional proposal shows one new, one cleared, and one unchanged alert:
+
+- **New:** `inventory.read` would be outside the proposed tool policy.
+- **Cleared:** The previously flagged inventory destination is allowed by the proposal.
+- **Unchanged:** `change.apply` is outside both policies.
+
+The app's original recorded outcome stays separate from the replay result.
+To try your own proposal, copy the active policy into the editor and change
+its rules. Use the same app names. Comparing policies does not apply the
+proposal or rewrite saved events and incidents.
+
 ### Connect an app
 
 Set `WATCH_POLICY` to your policy file before starting Compose. Set

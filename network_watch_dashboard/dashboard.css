@@ -90,3 +90,5 @@ button:disabled { opacity: .55; cursor: wait; }
 #incident-list a { display: inline-block; margin-top: .4rem; }
 
 .language-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; }
+
+#proposed-policy { display: block; box-sizing: border-box; width: 100%; margin: .5rem 0; }
