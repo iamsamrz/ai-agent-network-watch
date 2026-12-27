@@ -6,6 +6,8 @@
 
 [Run the WhyFlagged demo](https://www.samzemeer.com/agent-network-watch/#live-demo) · [Try the live WhyFlagged walkthrough](https://www.samzemeer.com/agent-network-watch/#walkthrough) to see why a stock lookup can be allowed while an outside website connection still needs review.
 
+[Website approved](https://www.samzemeer.com/agent-network-watch/?scenario=approved#live-demo) · [Website unapproved](https://www.samzemeer.com/agent-network-watch/?scenario=unapproved#live-demo)
+
 Monitor tool use, network destinations, guardrail decisions, and telemetry health for AI applications. The fictional red-team replay is a set of audit records. The blue-team monitor compares them with a per-application policy and emits JSON alerts. It never sends network traffic or executes a recorded tool call.
 
 ## Install
