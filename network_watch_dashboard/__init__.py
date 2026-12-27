@@ -132,7 +132,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.connection.settimeout(5)
         try:
             proposed = json.loads(self.rfile.read(int(length)))
-            fields = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+            fields = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3) if query else {}
             if fields.keys() - {"app", "start", "end"} or any(len(items) != 1 for items in fields.values()):
                 raise ValueError("Use one app, start, and end filter at most")
             result = collector.compare_policy(proposed, **{name: items[0] for name, items in fields.items()})
