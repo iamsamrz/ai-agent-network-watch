@@ -8,6 +8,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
+from urllib.parse import urlencode
 from unittest.mock import patch
 
 from ai_agent_network_watch import read_policy
@@ -132,10 +133,62 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(self.request(route, body="{", headers=headers)[0], 422)
         self.assertEqual(self.request(route, body=json.dumps({"different-app": next(iter(self.policy.values()))}),
                                       headers=headers)[0], 422)
-        with patch.object(self.server.collector, "timeline", side_effect=sqlite3.OperationalError):
+        with patch.object(self.server.collector, "review_events", side_effect=sqlite3.OperationalError):
             self.assertEqual(self.request(route, body=json.dumps(self.policy), headers=headers)[0], 503)
         self.server.collector = None
         self.assertEqual(self.request(route, body="{}", headers=headers)[0], 404)
+
+    def test_policy_lab_filters_history_and_preserves_both_policies(self):
+        collector = self.server.collector
+        proposal = json.loads(json.dumps(self.policy))
+        proposal["inventory-app"]["tools"] = []
+        proposal["inventory-app"]["egress_hosts"].append("unapproved.example.invalid")
+        events = [
+            ("start", "inventory-app", "tool_call", "inventory.read", "2026-01-01T00:00:00+00:00"),
+            ("cleared", "inventory-app", "egress", "unapproved.example.invalid", "2026-01-01T00:01:00+00:00"),
+            ("unchanged", "inventory-app", "guardrail", "guard.demo", "2026-01-01T00:02:00+00:00"),
+            ("other", "change-review-app", "tool_call", "change.apply", "2026-01-01T00:01:00+00:00"),
+            ("at-end", "inventory-app", "guardrail", "guard.demo", "2026-01-01T00:03:00+00:00"),
+            ("old", "inventory-app", "guardrail", "guard.demo", "2025-12-31T23:59:59+00:00"),
+            ("retired", "retired-app", "guardrail", "guard.demo", "2026-01-01T00:01:00+00:00"),
+        ]
+        events.extend((f"recent-{i}", "inventory-app", "guardrail", "guard.demo",
+                       "2026-01-01T01:00:00+00:00") for i in range(101))
+        with closing(collector.connect()) as db, db:
+            db.executemany("""
+                INSERT INTO collected_event(app, event_id, request_id, kind, target, outcome, received_at)
+                VALUES (?, ?, 'review-1', ?, ?, 'blocked', ?)
+            """, [(app, event_id, kind, target, at) for event_id, app, kind, target, at in events])
+        self.assertEqual(len(collector.timeline()), 100)
+        self.assertTrue(all(row["event_id"].startswith("recent-") for row in collector.timeline()))
+        route = "/api/collector/policy-lab"
+        body = json.dumps(proposal)
+        headers = {"Origin": f"http://127.0.0.1:{self.server.server_port}",
+                   "Content-Type": "application/json"}
+        filters = {"app": "inventory-app", "start": "2025-12-31T19:00:00-05:00", "end": "2026-01-01T00:03:00Z"}
+        status, response = self.request(route + "?" + urlencode(filters), body=body, headers=headers)
+        self.assertEqual(status, 200)
+        report = json.loads(response)
+        self.assertEqual(report["evaluated"], 3)
+        self.assertEqual(report["filters"], {
+            "app": "inventory-app", "start": "2026-01-01T00:00:00+00:00",
+            "end": "2026-01-01T00:03:00+00:00", "time_field": "received_at",
+        })
+        self.assertEqual(report["proposed_policy"], proposal)
+        self.assertEqual(report["current_policy"], self.policy)
+        for category, event_id in (("new", "start"), ("cleared", "cleared"), ("unchanged", "unchanged")):
+            self.assertEqual([row["event_id"] for row in report[category]], [event_id])
+        full = collector.compare_policy(proposal)
+        self.assertEqual(full["evaluated"], len(events))
+        self.assertIn("UNKNOWN_APP", {row["current_finding"] for row in full["unchanged"]})
+        for query in ("app=missing", "app=inventory-app&app=change-review-app", "unknown=x",
+                      "start=2026-01-01", "start=2026-01-01T00:04:00Z&end=2026-01-01T00:03:00Z"):
+            with self.subTest(query=query):
+                self.assertEqual(self.request(route + "?" + query, body=body, headers=headers)[0], 422)
+        with patch.object(collector, "connect") as connection:
+            connection.return_value.execute.return_value.fetchall.return_value = [None] * 10_001
+            with self.assertRaisesRegex(ValueError, "More than 10,000"):
+                collector.review_events(None, None, None)
 
     def test_metrics_lag_stale_counters_and_legacy_schema(self):
         with closing(sqlite3.connect(self.database)) as db, db:

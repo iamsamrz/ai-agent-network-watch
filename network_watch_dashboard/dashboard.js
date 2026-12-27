@@ -234,11 +234,44 @@ async function setupPolicyLab() {
   const results = byId("policy-lab-results");
   const status = byId("policy-lab-status");
   const run = byId("policy-lab-run");
-  function load(policy) {
-    editor.value = JSON.stringify(policy, null, 2);
+  const app = byId("policy-lab-app");
+  const start = byId("policy-lab-start");
+  const end = byId("policy-lab-end");
+  let review = null;
+  let revision = 0;
+
+  for (const name of Object.keys(current).sort()) app.add(new Option(name, name));
+
+  function invalidate() {
+    revision += 1;
+    review = null;
     results.hidden = true;
     status.textContent = "";
   }
+
+  function load(policy) {
+    editor.value = JSON.stringify(policy, null, 2);
+    invalidate();
+  }
+
+  function filters() {
+    const params = new URLSearchParams();
+    if (app.value) params.set("app", app.value);
+    if (start.value) params.set("start", `${start.value}Z`);
+    if (end.value) params.set("end", `${end.value}Z`);
+    return params;
+  }
+
+  byId("policy-lab-download").addEventListener("click", () => {
+    if (!review) return;
+    const file = new Blob([JSON.stringify(review, null, 2) + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "policy-review.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
 
   load(current);
   byId("policy-lab").hidden = false;
@@ -249,29 +282,29 @@ async function setupPolicyLab() {
     sample.hidden = false;
     sample.addEventListener("click", () => load(example));
   }
-  editor.addEventListener("input", () => {
-    results.hidden = true;
-    status.textContent = "";
-  });
+  editor.addEventListener("input", invalidate);
+  for (const filter of [app, start, end]) filter.addEventListener("change", invalidate);
 
   byId("policy-lab-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const submitted = editor.value;
+    invalidate();
+    const submitted = revision;
     run.disabled = true;
     results.hidden = true;
     status.textContent = "Comparing saved events…";
     try {
-      const comparison = await fetch("/api/collector/policy-lab", {
+      const comparison = await fetch(`/api/collector/policy-lab?${filters()}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: submitted,
+        body: editor.value,
       });
       const data = await comparison.json();
       if (!comparison.ok) throw new Error(data.error || "Comparison unavailable");
-      if (submitted !== editor.value) return;
-      status.textContent = `${data.evaluated} events evaluated · ${data.new.length} new · ${data.cleared.length} cleared · ${data.unchanged.length} unchanged`;
+      if (submitted !== revision) return;
+      review = data;
+      status.textContent = `${data.evaluated} ${data.evaluated === 1 ? "event" : "events"} evaluated · ${data.new.length} new · ${data.cleared.length} cleared · ${data.unchanged.length} unchanged`;
       for (const category of ["new", "cleared", "unchanged"]) {
-        const rows = data[category].map((record) => {
+        const rows = data[category].slice(0, 100).map((record) => {
           const row = document.createElement("li");
           const title = document.createElement("strong");
           title.textContent = `${record.app} · ${record.target}`;
@@ -281,11 +314,16 @@ async function setupPolicyLab() {
           row.append(title, detail);
           return row;
         });
+        if (data[category].length > rows.length) {
+          const note = document.createElement("li");
+          note.textContent = "Showing the first 100 findings. Download the review for the full list.";
+          rows.push(note);
+        }
         byId(`policy-lab-${category}`).replaceChildren(...rows);
       }
       results.hidden = false;
     } catch (error) {
-      if (submitted === editor.value) status.textContent = `Comparison failed: ${error.message}`;
+      if (submitted === revision) status.textContent = `Comparison failed: ${error.message}`;
     } finally {
       run.disabled = false;
     }

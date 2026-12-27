@@ -92,3 +92,6 @@ button:disabled { opacity: .55; cursor: wait; }
 .language-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem; }
 
 #proposed-policy { display: block; box-sizing: border-box; width: 100%; margin: .5rem 0; }
+
+.policy-lab-filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
+.policy-lab-filters > div { display: grid; gap: .3rem; }

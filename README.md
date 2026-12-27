@@ -83,8 +83,10 @@ container. `docker compose down --volumes` deletes the saved data.
 ### Try Policy Lab
 
 After running the two sample apps, open **Policy Lab**, select **Load sample
-proposal**, then **Compare policies**. The replay uses the latest 100 saved
-collector events and compares them against the active and proposed policies.
+proposal**, then **Compare policies**. Choose an app and a UTC receipt-time
+range to review older retained events. **From** includes its boundary and
+**To** excludes it. Leave the time fields blank to use the full retention window.
+If more than 10,000 events match, narrow the app or time range.
 The fictional proposal shows one new, one cleared, and one unchanged alert:
 
 - **New:** `inventory.read` would be outside the proposed tool policy.
@@ -93,8 +95,11 @@ The fictional proposal shows one new, one cleared, and one unchanged alert:
 
 The app's original recorded outcome stays separate from the replay result.
 To try your own proposal, copy the active policy into the editor and change
-its rules. Use the same app names. Comparing policies does not apply the
-proposal or rewrite saved events and incidents.
+its rules. Use the same app names. **Download review JSON** saves the
+selected filters, both policies, and all new, cleared, and unchanged findings
+from that comparison. The dashboard previews up to 100 findings per category.
+Comparing policies does not apply the proposal or rewrite saved events and
+incidents.
 
 ### Connect an app
 

@@ -10,6 +10,7 @@ import sqlite3
 from pathlib import Path
 import sys
 from threading import Lock
+from urllib.parse import parse_qs
 
 from ai_agent_network_watch import evaluate, read_policy, render_report, timestamp
 from network_watch_dashboard.collector import DEFAULT_RETENTION_SECONDS, Collector, markdown
@@ -39,8 +40,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         return f"127.0.0.1:{self.server.server_port}"
 
     def do_POST(self):
-        if self.path == "/api/collector/policy-lab":
-            self.compare_policy()
+        path, _, query = self.path.partition("?")
+        if path == "/api/collector/policy-lab":
+            self.compare_policy(query)
             return
         if self.path == "/api/collector/events":
             self.collect_event()
@@ -113,7 +115,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         else:
             self.json_response(record, 201 if created else 200)
 
-    def compare_policy(self):
+    def compare_policy(self, query):
         collector = getattr(self.server, "collector", None)
         if collector is None:
             self.send_error(404)
@@ -130,7 +132,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.connection.settimeout(5)
         try:
             proposed = json.loads(self.rfile.read(int(length)))
-            result = collector.compare_policy(proposed)
+            fields = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3) if query else {}
+            if fields.keys() - {"app", "start", "end"} or any(len(items) != 1 for items in fields.values()):
+                raise ValueError("Use one app, start, and end filter at most")
+            result = collector.compare_policy(proposed, **{name: items[0] for name, items in fields.items()})
         except (ValueError, TimeoutError) as error:
             self.json_response({"error": str(error)}, 422)
         except sqlite3.Error:

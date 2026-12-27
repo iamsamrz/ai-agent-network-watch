@@ -227,15 +227,48 @@ class Collector:
                 "SELECT * FROM collected_event ORDER BY id DESC LIMIT 100"
             )]
 
-    def compare_policy(self, proposed):
+    def review_events(self, app, start, end):
+        clauses = []
+        parameters = []
+        for value, clause in ((app, "app = ?"), (start, "received_at >= ?"), (end, "received_at < ?")):
+            if value is not None:
+                clauses.append(clause)
+                parameters.append(value)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                "SELECT * FROM collected_event" + where + " ORDER BY received_at DESC, id DESC LIMIT 10001",
+                parameters,
+            ).fetchall()
+        if len(rows) > 10_000:
+            raise ValueError("More than 10,000 events match. Narrow the app or time range.")
+        return rows
+
+    def compare_policy(self, proposed, *, app=None, start=None, end=None):
         validate_policy(proposed)
         if proposed.keys() != self.policy.keys():
             raise ValueError("Proposed policy must cover the same apps as the active collector policy")
-        events = self.timeline()
+        if app is not None and app not in self.policy:
+            raise ValueError("Select an app from the active policy")
+
+        def utc(value):
+            try:
+                return timestamp(value).astimezone(timezone.utc).isoformat() if value is not None else None
+            except (ValueError, OverflowError):
+                raise ValueError("Use valid time bounds with a time zone") from None
+
+        start, end = utc(start), utc(end)
+        if start is not None and end is not None and start >= end:
+            raise ValueError("From must be earlier than To")
+
+        events = self.review_events(app, start, end)
         changes = {"new": [], "cleared": [], "unchanged": []}
         for event in events:
             def finding(policy):
-                return decision_code(event["kind"], event["target"], event["outcome"], policy[event["app"]])
+                rule = policy.get(event["app"])
+                if rule is None:
+                    return "UNKNOWN_APP"
+                return decision_code(event["kind"], event["target"], event["outcome"], rule)
 
             current = finding(self.policy)
             candidate = finding(proposed)
@@ -245,7 +278,14 @@ class Collector:
             changes[category].append({
                 **event, "current_finding": current, "proposed_finding": candidate,
             })
-        return {"evaluated": len(events), **changes}
+        return {
+            "version": 1,
+            "filters": {"app": app, "start": start, "end": end, "time_field": "received_at"},
+            "evaluated": len(events),
+            "current_policy": self.policy,
+            "proposed_policy": proposed,
+            **changes,
+        }
 
     def incident(self, incident_id):
         with closing(self.connect()) as db:
