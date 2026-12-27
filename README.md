@@ -37,6 +37,12 @@ also produced Markdown and JSON incident reports for both apps:
 - [AMD64 two-app incident reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.7.0/two-app-amd64.zip)
 - [ARM64 two-app incident reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.7.0/two-app-arm64.zip)
 
+The [verified v1.8.0 alert and recovery run](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52054507899)
+recorded one stale alert for the inventory app and one matching recovery:
+
+- [AMD64 v1.8.0 alert and recovery report (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.8.0/alert-recovery-amd64.zip)
+- [ARM64 v1.8.0 alert and recovery report (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.8.0/alert-recovery-arm64.zip)
+
 ## Live collector with Docker Compose
 
 From a source checkout with Docker Compose and Python 3, generate distinct
