@@ -31,6 +31,12 @@ Each ZIP contains the Linux shell, Java, C++, and Lex/Flex reports.
 - [AMD64 Markdown reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/markdown-amd64.zip)
 - [ARM64 Markdown reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/markdown-arm64.zip)
 
+The [verified v1.7.0 two-app demo](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52051077819)
+also produced Markdown and JSON incident reports for both apps:
+
+- [AMD64 two-app incident reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.7.0/two-app-amd64.zip)
+- [ARM64 two-app incident reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.7.0/two-app-arm64.zip)
+
 ## Live collector with Docker Compose
 
 From a source checkout with Docker Compose and Python 3, generate distinct
