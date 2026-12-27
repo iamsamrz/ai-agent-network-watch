@@ -123,6 +123,60 @@ tracks alert opens and clears. The collector view shows the latest 100
 events and the local database retains earlier events until they expire. Dashboard and report
 reads are local, and the Compose port is published on loopback.
 
+### Queue audit events from Python
+
+`HTTPAuditAdapter` records audit metadata to a local SQLite queue before
+attempting delivery over HTTP. Use a private queue file per app and collector.
+Keep the parent directory available and call `flush()` periodically from a
+worker so the application can keep recording while the collector is down.
+
+```python
+import os
+from network_watch_adapter import HTTPAuditAdapter
+
+audit = HTTPAuditAdapter("inventory-queue.sqlite3", "inventory-app", os.environ["INVENTORY_TOKEN"])
+event_id = audit.tool_call("inventory.read", outcome="allowed", request_id="handover-42")
+audit.network_request("https://inventory.example.invalid/path", outcome="allowed",
+                      request_id="handover-42")
+result = audit.flush()
+print(result.acknowledged, result.pending)
+```
+
+Each event ID and its payload are saved once and reused after failures and
+process restarts. The collector's acknowledgment removes the event from the
+queue. If a response is lost after the collector commits, a retry uses the
+same ID and the collector returns the existing record while it is retained.
+Network errors, HTTP 408, 429, and server errors get up to three attempts per
+event per flush by default. An exhausted retry leaves the oldest event
+queued for the next flush. Other HTTP rejections raise
+`DeliveryRejectedError` and keep the rejected event and later events queued.
+When the queue reaches its configured limit, new writes raise
+`QueueFullError` and preserve queued events. Bearer tokens and full network
+URLs are excluded from the queue.
+
+To try the two fictional apps, install the package from this checkout in an
+active virtual environment and use the same credentials as the Compose
+quickstart. Stop the collector, then enqueue events from both apps:
+
+```sh
+python -m pip install .
+docker compose stop watch
+python examples/queued_collector_demo.py --app inventory-app --queue inventory-queue.sqlite3
+python examples/queued_collector_demo.py --app change-review-app --queue change-review-queue.sqlite3
+```
+
+Each app reports two pending events. Start the collector and wait for the
+dashboard to respond, then drain the same queue files:
+
+```sh
+docker compose start watch
+python examples/queued_collector_demo.py --app inventory-app --queue inventory-queue.sqlite3 --flush-only
+python examples/queued_collector_demo.py --app change-review-app --queue change-review-queue.sqlite3 --flush-only
+```
+
+The collector timeline shows the four saved decisions. Running the two
+flush-only commands again leaves the same events in the timeline.
+
 ### Sensitive fields and retention
 
 Collector events can include an optional `context` object. The collector

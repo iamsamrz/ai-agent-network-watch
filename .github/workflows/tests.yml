@@ -82,6 +82,8 @@ jobs:
             -s "$GITHUB_WORKSPACE/tests" -p test_dashboard.py -v
           "$RUNNER_TEMP/watch-venv/bin/python" -m unittest discover \
             -s "$GITHUB_WORKSPACE/tests" -p test_adapter.py -v
+          "$RUNNER_TEMP/watch-venv/bin/python" -m unittest discover \
+            -s "$GITHUB_WORKSPACE/tests" -p test_http_adapter.py -v
       - name: Verify Linux shell, Java, C++, and Flex producers
         run: |
           sudo apt-get update -qq
