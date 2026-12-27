@@ -25,6 +25,12 @@ select **Run language example**. The image includes the shell, Java JDK, C++
 and C compilers, and Flex. It runs on Linux AMD64 and ARM64. Use the loopback
 port mapping shown above for the local dashboard.
 
+Download the Markdown reports from the [verified Docker run](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52046874029).
+Each ZIP contains the Linux shell, Java, C++, and Lex/Flex reports.
+
+- [AMD64 Markdown reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/markdown-amd64.zip)
+- [ARM64 Markdown reports (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/markdown-arm64.zip)
+
 ## Local dashboard
 
 ```sh
