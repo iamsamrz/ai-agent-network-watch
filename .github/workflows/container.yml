@@ -202,14 +202,20 @@ jobs:
           test "$(git describe --tags --exact-match HEAD)" = "$RELEASE_TAG"
           python tests/check_collector_compose.py
       - name: Verify stale alert and recovery from the release checkout
+        id: alert-recovery
         env:
           WATCH_VERIFY_PUBLISHED_IMAGE: "1"
+          WATCH_ALERT_REPORT_DIRECTORY: ${{ runner.temp }}/alert-recovery-reports
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if [ -f release/tests/check_alert_recovery.py ]; then
+              cp tests/check_alert_recovery.py release/tests/check_alert_recovery.py
+            fi
             cd release
           fi
           if [ -f tests/check_alert_recovery.py ]; then
             python tests/check_alert_recovery.py
+            echo "report=true" >> "$GITHUB_OUTPUT"
           else
             echo "This release predates the alert recovery demo."
           fi
@@ -217,4 +223,11 @@ jobs:
         with:
           name: two-app-incidents-${{ env.RELEASE_TAG }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/incident-reports/*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: steps.alert-recovery.outputs.report == 'true'
+        with:
+          name: alert-recovery-${{ env.RELEASE_TAG }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/alert-recovery-reports/alert-recovery.json
           if-no-files-found: error

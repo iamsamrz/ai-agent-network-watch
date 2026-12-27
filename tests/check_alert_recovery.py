@@ -107,7 +107,15 @@ def main():
                     assert still_firing == firing
                     assert recovered == dict(firing, status="resolved")
                     time.sleep(10)
-                    assert notifications() == [firing, recovered]
+                    observed = notifications()
+                    assert observed == [firing, recovered]
+                    report_directory = env.get("WATCH_ALERT_REPORT_DIRECTORY")
+                    if report_directory:
+                        destination = Path(report_directory)
+                        destination.mkdir(parents=True, exist_ok=True)
+                        (destination / "alert-recovery.json").write_text(
+                            json.dumps(observed, indent=2) + "\n", encoding="utf-8"
+                        )
             print("Verified one inventory stale alert, one recovery for the same episode, "
                   "and zero change-review alerts.")
         except Exception:
