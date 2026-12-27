@@ -94,4 +94,4 @@ button:disabled { opacity: .55; cursor: wait; }
 #proposed-policy { display: block; box-sizing: border-box; width: 100%; margin: .5rem 0; }
 
 .policy-lab-filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
-.policy-lab-filters label { display: grid; gap: .3rem; }
+.policy-lab-filters > div { display: grid; gap: .3rem; }

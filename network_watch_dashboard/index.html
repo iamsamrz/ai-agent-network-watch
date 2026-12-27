@@ -61,9 +61,12 @@
       <p>Compare retained events against the active and proposed policies. Leave the time fields blank to include the full retention window.</p>
       <form id="policy-lab-form">
         <div class="policy-lab-filters">
-          <label>App <select id="policy-lab-app"><option value="">All apps</option></select></label>
-          <label>From (UTC) <input id="policy-lab-start" type="datetime-local" step="1"></label>
-          <label>To (UTC, exclusive) <input id="policy-lab-end" type="datetime-local" step="1"></label>
+          <div><label for="policy-lab-app">App</label>
+            <select id="policy-lab-app"><option value="">All apps</option></select></div>
+          <div><label for="policy-lab-start">From (UTC)</label>
+            <input id="policy-lab-start" type="datetime-local" step="1"></div>
+          <div><label for="policy-lab-end">To (UTC, exclusive)</label>
+            <input id="policy-lab-end" type="datetime-local" step="1"></div>
         </div>
         <label for="proposed-policy">Proposed policy JSON</label>
         <textarea id="proposed-policy" rows="12" spellcheck="false" required></textarea>
