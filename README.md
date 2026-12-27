@@ -30,3 +30,14 @@ python3 -m unittest discover -s tests -v
 ```
 
 GitHub Actions runs the same suite on pushes and pull requests with Python 3.9 and 3.14.
+
+Changes to `main` require both Python test jobs and the coverage check. The
+coverage job traces the monitor and its CLI subprocesses, and requires at least
+95% combined line and branch coverage. To run the same check locally with
+Python 3.14:
+
+```sh
+python -m pip install coverage==7.15.4
+python -m coverage run -m unittest discover -s tests -v
+python -m coverage report
+```

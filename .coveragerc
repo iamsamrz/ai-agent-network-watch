@@ -1,0 +1,9 @@
+[run]
+branch = True
+patch = subprocess
+include = */watch.py
+
+[report]
+fail_under = 95
+precision = 2
+show_missing = True
