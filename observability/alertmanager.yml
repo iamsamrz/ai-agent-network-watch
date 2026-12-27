@@ -1,0 +1,18 @@
+route:
+  receiver: local-demo
+  group_by: [alertname, app]
+  group_wait: 2s
+  group_interval: 5s
+  repeat_interval: 4h
+
+receivers:
+  - name: local-demo
+    webhook_configs:
+      - url: http://alert-receiver:8080/webhook
+        send_resolved: true
+
+inhibit_rules:
+  - source_matchers:
+      - 'alertname="CollectorScrapeFailed"'
+    target_matchers:
+      - 'alertname="CollectorAppStale"'
