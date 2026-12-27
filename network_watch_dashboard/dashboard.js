@@ -11,7 +11,6 @@ const labels = {
 const replayNames = { healthy: "Healthy", "red-team": "Red-team" };
 const alertKey = ({ app, code, outcome }) => JSON.stringify([app, code, outcome]);
 let active = new Map();
-let report = null;
 
 function item(finding, action) {
   const row = document.createElement("li");
@@ -45,34 +44,24 @@ async function showReplay(name) {
   byId("empty").textContent = "No active findings.";
   byId("empty").hidden = next.size > 0;
   byId("status").textContent = `${replayNames[name]} replay complete. ${next.size} active findings.`;
-  report = { name: `${name}-replay.md`, body: data.markdown };
+  byId("download").href = `/api/${name}.md`;
+  byId("download").hidden = false;
 }
 
 async function run(replays) {
   controls.forEach((button) => { button.disabled = true; });
-  byId("download").disabled = true;
   try {
     for (const [index, name] of replays.entries()) {
       if (index > 0) await new Promise((resolve) => setTimeout(resolve, 1700));
       await showReplay(name);
-      byId("download").disabled = false;
     }
   } catch {
     byId("status").textContent = "Replay unavailable. Check the local dashboard process and try again.";
   } finally {
     controls.forEach((button) => { button.disabled = false; });
-    byId("download").disabled = report === null;
   }
 }
 
 byId("healthy").addEventListener("click", () => run(["healthy"]));
 byId("red-team").addEventListener("click", () => run(["red-team"]));
 byId("sequence").addEventListener("click", () => run(["healthy", "red-team", "healthy"]));
-byId("download").addEventListener("click", () => {
-  const url = URL.createObjectURL(new Blob([report.body], { type: "text/markdown;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = report.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-});

@@ -55,7 +55,12 @@ class DashboardTests(unittest.TestCase):
                     findings = watch.evaluate(
                         dashboard.SAMPLES / f"{sample}.jsonl", policy, dashboard.REPLAY_TIME
                     )
-                    self.assertEqual(result["markdown"], watch.render_report(findings, dashboard.REPLAY_TIME))
+                    status, headers, report = get(route + ".md")
+                    self.assertEqual(status, 200)
+                    self.assertIn("attachment", headers["Content-Disposition"])
+                    self.assertEqual(
+                        report.decode(), watch.render_report(findings, dashboard.REPLAY_TIME)
+                    )
                 self.assertEqual(get("/api/missing")[0], 404)
                 self.assertEqual(get("/", {"Host": "other.example"})[0], 400)
             finally:

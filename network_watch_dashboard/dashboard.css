@@ -28,7 +28,7 @@ h2 { font-size: 1.2rem; margin: 0; }
 p { color: var(--muted); line-height: 1.55; }
 .controls { margin: 2rem 0 1.5rem; }
 .buttons { display: flex; flex-wrap: wrap; gap: .65rem; }
-button {
+button, .download {
   border: 1px solid var(--border);
   border-radius: .55rem;
   background: var(--surface);
@@ -40,7 +40,8 @@ button {
   cursor: pointer;
 }
 button.primary { background: var(--accent); border-color: var(--accent); color: #092421; }
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.download:not([hidden]) { display: inline-flex; align-items: center; text-decoration: none; }
+button:focus-visible, .download:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button:disabled { opacity: .55; cursor: default; }
 .results { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .panel { min-width: 0; padding: 1.25rem; border: 1px solid var(--border); background: var(--surface); border-radius: .75rem; }

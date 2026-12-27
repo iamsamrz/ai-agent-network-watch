@@ -21,13 +21,7 @@ STATIC = {
 def replay(sample):
     policy = read_policy(SAMPLES / "policy.json")
     findings = evaluate(SAMPLES / f"{sample}.jsonl", policy, REPLAY_TIME)
-    return {
-        "findings": [
-            {"app": app, "code": code, "outcome": outcome}
-            for app, code, outcome in sorted(findings)
-        ],
-        "markdown": render_report(findings, REPLAY_TIME),
-    }
+    return sorted(findings)
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -36,12 +30,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if self.headers.get("Host") != expected_host:
             self.send_error(400, "Use the displayed loopback address")
             return
+        filename = None
         if self.path in STATIC:
-            filename, content_type = STATIC[self.path]
-            payload = (ROOT / filename).read_bytes()
+            resource, content_type = STATIC[self.path]
+            payload = (ROOT / resource).read_bytes()
         elif self.path in REPLAYS:
             content_type = "application/json; charset=utf-8"
-            payload = json.dumps(replay(REPLAYS[self.path])).encode("utf-8")
+            findings = [
+                {"app": app, "code": code, "outcome": outcome}
+                for app, code, outcome in replay(REPLAYS[self.path])
+            ]
+            payload = json.dumps({"findings": findings}).encode("utf-8")
+        elif self.path.endswith(".md") and self.path[:-3] in REPLAYS:
+            sample = REPLAYS[self.path[:-3]]
+            content_type = "text/markdown; charset=utf-8"
+            filename = "healthy-replay.md" if sample == "healthy" else f"{sample}.md"
+            payload = render_report(replay(sample), REPLAY_TIME).encode("utf-8")
         else:
             self.send_error(404)
             return
@@ -49,6 +53,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
             "Content-Security-Policy",
