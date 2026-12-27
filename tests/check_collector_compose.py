@@ -30,7 +30,8 @@ def stack():
         subprocess.run(["docker", "compose", "-p", project, "--profile", "observability", *args], cwd=ROOT, check=True)
 
     try:
-        compose("up", "-d", "--build")
+        image_mode = "--no-build" if os.environ.get("WATCH_VERIFY_PUBLISHED_IMAGE") == "1" else "--build"
+        compose("up", "-d", image_mode)
         yield compose
     finally:
         compose("down", "--volumes")

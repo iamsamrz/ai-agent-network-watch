@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*.*.*"]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +15,7 @@ env:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
     strategy:
       fail-fast: false
       matrix:
@@ -110,3 +111,69 @@ jobs:
           name: public-container-reports-${{ matrix.arch }}
           path: ${{ runner.temp }}/reports/*.md
           if-no-files-found: error
+
+  release-image:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify the release tag matches the package version
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' pyproject.toml)
+          test "$GITHUB_REF_NAME" = "v$version"
+      - name: Publish the tested main image under the release tag
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          source_manifest="$(docker buildx imagetools inspect --raw "$IMAGE:$GITHUB_SHA")"
+          jq -e '[.manifests[].platform | [.os, .architecture]] | sort == [["linux","amd64"],["linux","arm64"]]' <<< "$source_manifest"
+          if release_manifest="$(docker buildx imagetools inspect --raw "$IMAGE:$GITHUB_REF_NAME" 2>/dev/null)"; then
+            test "$release_manifest" = "$source_manifest"
+          else
+            docker buildx imagetools create --tag "$IMAGE:$GITHUB_REF_NAME" "$IMAGE:$GITHUB_SHA"
+          fi
+          release_manifest="$(docker buildx imagetools inspect --raw "$IMAGE:$GITHUB_REF_NAME")"
+          test "$release_manifest" = "$source_manifest"
+
+  verify-release:
+    needs: release-image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Pull the public release and check its version
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker_config="$(mktemp -d)"
+          echo "DOCKER_CONFIG=$docker_config" >> "$GITHUB_ENV"
+          release_image="$IMAGE:$GITHUB_REF_NAME"
+          echo "WATCH_IMAGE=$release_image" >> "$GITHUB_ENV"
+          DOCKER_CONFIG="$docker_config" docker pull "$release_image"
+          test "$(docker image inspect "$release_image" --format '{{.Os}}/{{.Architecture}}')" = "linux/${{ matrix.arch }}"
+          test "$(docker run --rm --entrypoint python "$release_image" -c 'from importlib.metadata import version; print(version("ai-agent-network-watch"))')" = "${GITHUB_REF_NAME#v}"
+      - name: Verify the full two-app demo from the release checkout
+        env:
+          WATCH_VERIFY_PUBLISHED_IMAGE: "1"
+        run: |
+          python -m pip install playwright
+          python -m playwright install chromium
+          python tests/check_collector_compose.py
