@@ -50,6 +50,7 @@ class DashboardTests(unittest.TestCase):
                     self.assertEqual(status, 200)
                     self.assertEqual(headers["Cache-Control"], "no-store")
                     result = json.loads(payload)
+                    self.assertEqual(result["applications"], ["change-reviewer", "inventory-assistant"])
                     self.assertEqual(len(result["findings"]), count)
                     policy = watch.read_policy(dashboard.SAMPLES / "policy.json")
                     findings = watch.evaluate(

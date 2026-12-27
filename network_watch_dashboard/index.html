@@ -8,36 +8,73 @@
   <script src="/dashboard.js" defer></script>
 </head>
 <body>
-  <main>
-    <header>
-      <p class="eyebrow">Local replay dashboard</p>
-      <h1>AI Agent Network Watch</h1>
-      <p>Replay fictional AI application audit events and see how findings change as activity returns to normal.</p>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="logo" aria-hidden="true">◈</span><span>Agent<br>Network Watch</span></a>
+    <nav aria-label="Dashboard">
+      <a href="#overview">Overview</a>
+      <a href="#telemetry">Telemetry</a>
+      <a href="#alerts">Alert history</a>
+    </nav>
+    <p class="local"><span></span> Loopback only</p>
+  </aside>
+  <main id="overview">
+    <div class="topline"><span>Operations / Replay console</span><span class="mode">FICTIONAL TELEMETRY</span></div>
+    <header class="hero">
+      <div class="hero-copy">
+        <h1>AI Agent<br>Network Watch</h1>
+        <p>Inspect policy violations and track how alerts open and clear across two simulated AI applications.</p>
+      </div>
+      <div class="radar" aria-hidden="true"><i></i><i></i><i></i><b></b><span></span></div>
     </header>
     <section class="controls" aria-label="Replay controls">
       <div class="buttons">
         <button id="healthy" type="button">Run healthy replay</button>
         <button id="red-team" type="button" class="primary">Run red-team replay</button>
         <button id="sequence" type="button">Play full sequence</button>
+        <a id="download" class="download" download hidden>Download Markdown report</a>
       </div>
       <p id="status" role="status">Choose a replay to begin.</p>
     </section>
-    <div class="results">
-      <section class="panel" aria-labelledby="findings-heading">
-        <div class="panel-title">
-          <h2 id="findings-heading">Active findings</h2>
-          <span class="count" id="count">0</span>
-        </div>
+    <section class="metrics" aria-label="Replay metrics">
+      <article><h2>Active findings</h2><strong id="count">—</strong></article>
+      <article><h2>Opened this session</h2><strong id="opened-count">0</strong></article>
+      <article><h2>Cleared this session</h2><strong id="cleared-count">0</strong></article>
+      <article><h2>Replay snapshots</h2><strong id="replay-count">0</strong></article>
+    </section>
+    <section class="results" id="telemetry" aria-label="Replay telemetry">
+      <section class="panel">
+        <h2>Replay timeline</h2>
+        <p>Active findings across the last eight snapshots</p>
+        <ol id="timeline" class="timeline" aria-label="Recent replay counts"></ol>
+        <p id="timeline-empty">Run a replay to chart its findings.</p>
+      </section>
+      <section class="panel">
+        <h2>Application status</h2>
+        <ul id="applications" class="findings"></ul>
+        <p id="apps-empty">Application status appears after a replay.</p>
+      </section>
+    </section>
+    <section class="results" id="alerts" aria-label="Alert details">
+      <section class="panel">
+        <h2>Current findings</h2>
         <p id="empty">No replay has run yet.</p>
         <ul id="findings" class="findings"></ul>
-        <a id="download" class="download" download hidden>Download Markdown report</a>
       </section>
-      <section class="panel" aria-labelledby="history-heading">
-        <h2 id="history-heading">Alert activity</h2>
-        <p id="history-empty">Opened and cleared alerts will appear here.</p>
+      <section class="panel">
+        <div class="panel-title">
+          <h2>Alert activity</h2>
+          <label for="activity-filter">Show
+            <select id="activity-filter">
+              <option value="all">All activity</option>
+              <option value="opened">Opened</option>
+              <option value="cleared">Cleared</option>
+            </select>
+          </label>
+        </div>
+        <p id="history-empty">No matching alert activity.</p>
         <ol id="history" class="history" aria-live="polite" aria-label="Latest alert changes"></ol>
       </section>
-    </div>
+    </section>
   </main>
 </body>
 </html>
