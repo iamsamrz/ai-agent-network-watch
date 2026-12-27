@@ -1,0 +1,133 @@
+{
+  "uid": "agent-watch-collector",
+  "title": "AI Agent Network Watch Collector",
+  "schemaVersion": 41,
+  "editable": false,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Event lag",
+      "description": "Seconds between producer sent_at and receipt for the latest event per app. Events without sent_at have no lag value.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "agent-watch-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "watch_collector_event_lag_seconds",
+          "legendFormat": "{{app}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Dropped events",
+      "description": "Rejected intake requests by reason. Counts reset when the collector restarts.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "agent-watch-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "watch_collector_dropped_events_total",
+          "legendFormat": "{{reason}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Stale apps",
+      "description": "1 means the app has never sent an event or its last receipt is older than its policy interval. 0 means fresh.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "agent-watch-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "watch_collector_app_stale",
+          "legendFormat": "{{app}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Alert rate",
+      "description": "Policy findings per minute based on the last minute of samples. Each accepted event counts at most once.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "agent-watch-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(watch_collector_alerts_total[1m]) * 60",
+          "legendFormat": "{{app}}"
+        }
+      ]
+    }
+  ]
+}

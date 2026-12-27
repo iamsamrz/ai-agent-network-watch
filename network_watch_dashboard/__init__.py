@@ -1,6 +1,7 @@
 """Serve fictional replays and optional local live monitoring on loopback."""
 import argparse
 from contextlib import nullcontext
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -85,6 +86,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if (not re.fullmatch(r"[1-9][0-9]{0,3}", length) or int(length) > 4096
                 or self.headers.get("Transfer-Encoding")
                 or self.headers.get_content_type() != "application/json"):
+            collector.note_drop("malformed")
             self.send_error(400, "Expected a JSON body of 1 to 4096 bytes")
             return
         self.connection.settimeout(5)
@@ -93,16 +95,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not isinstance(event, dict) or not isinstance(event.get("app"), str):
                 raise ValueError("expected an event with an app")
         except (ValueError, TimeoutError):
+            collector.note_drop("malformed")
             self.json_response({"error": "Malformed event"}, 400)
             return
         if not collector.authorized(event["app"], self.headers.get("Authorization", "")):
+            collector.note_drop("unauthorized")
             self.json_response({"error": "Invalid application credentials"}, 401)
             return
         try:
             record, created = collector.record(event)
         except ValueError as error:
+            collector.note_drop("invalid")
             self.json_response({"error": str(error)}, 422)
         except sqlite3.Error:
+            collector.note_drop("unavailable")
             self.json_response({"error": "Collector storage unavailable; retry with the same event ID"}, 503)
         else:
             self.json_response(record, 201 if created else 200)
@@ -133,6 +139,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.json_response(result)
 
     def do_GET(self):
+        if self.path == "/metrics" and getattr(self.server, "collector", None):
+            allowed = {self.local_host, getattr(self.server, "metrics_host", None)}
+            if self.headers.get("Host", "") not in allowed:
+                self.send_error(400, "Use the configured scrape address")
+                return
+            try:
+                payload = self.server.collector.metrics(datetime.now(timezone.utc))
+            except sqlite3.Error:
+                self.send_error(503, "Collector storage unavailable")
+            else:
+                self.respond(payload.encode(), "text/plain; version=0.0.4; charset=utf-8")
+            return
         if self.headers.get("Host") != self.local_host:
             self.send_error(400, "Use the displayed loopback address")
             return
@@ -259,6 +277,7 @@ def main(argv):
         with ThreadingHTTPServer((bind, args.port), DashboardHandler) as server, monitor or nullcontext():
             server.monitor = monitor
             server.collector = collector
+            server.metrics_host = f"watch:{server.server_port}" if args.container_network else None
             server.language_lock = Lock()
             server.language_reports = {}
             print(f"Dashboard: http://127.0.0.1:{server.server_port}", flush=True)

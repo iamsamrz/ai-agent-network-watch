@@ -103,6 +103,37 @@ tracks alert opens and clears. The collector view shows the latest 100
 events and the local database retains earlier events. Dashboard and report
 reads are local, and the Compose port is published on loopback.
 
+## Prometheus and Grafana
+
+With the collector credentials from the Compose quickstart set, start
+the optional observability profile and send the sample events:
+
+```sh
+docker compose --profile observability up --build -d
+python3 examples/collector_demo.py
+```
+
+Open the [local Grafana dashboard](http://127.0.0.1:3000/d/agent-watch-collector)
+to see four panels. Grafana is a local, anonymous Viewer and Prometheus
+is reachable only on the Compose network. Scrapes run every five seconds.
+
+- **Event lag:** Time between the producer's optional ISO 8601 `sent_at`
+  and collector receipt. Producers need synchronized clocks. Events without
+  that field still work and have no lag sample.
+- **Dropped events:** Requests rejected by the collector, grouped by
+  malformed input, unauthorized credentials, invalid event, or unavailable
+  storage. Retries can succeed later. The counter resets when the collector
+  restarts.
+- **Stale apps:** An app is stale until its first accepted event, and again
+  when its last receipt is older than its policy's `heartbeat_seconds`.
+- **Alert rate:** Findings per minute per app over a one-minute window.
+  The collector counts each unique accepted event once. Policy Lab replays
+  do not add to this count.
+
+The collector exposes raw metrics at `http://127.0.0.1:8765/metrics`.
+SQLite retains accepted-event and alert totals, and the `watch-metrics`
+volume retains Prometheus samples.
+
 ## Local dashboard
 
 ```sh
