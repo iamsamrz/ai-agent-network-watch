@@ -19,7 +19,10 @@ def timestamp(value):
 
 
 def read_policy(path):
-    policy = json.loads(path.read_text(encoding="utf-8"))
+    return validate_policy(json.loads(path.read_text(encoding="utf-8")))
+
+
+def validate_policy(policy):
     if not isinstance(policy, dict) or not policy:
         raise ValueError("policy must map application names to rules")
     for app, rule in policy.items():

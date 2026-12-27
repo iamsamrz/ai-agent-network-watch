@@ -78,6 +78,33 @@ def inspect(page, alerts, output):
     return reports
 
 
+
+def check_policy_lab(page):
+    lab = page.get_by_role("region", name="Policy Lab")
+    expect(lab).to_be_visible()
+    lab.get_by_role("button", name="Load sample proposal").click()
+    lab.get_by_role("button", name="Compare policies").click()
+    expect(lab.get_by_role("status")).to_have_text("4 events evaluated · 1 new · 1 cleared · 1 unchanged")
+    expected = {
+        "new": ("inventory.read", "Current: No alert → Proposed: Tool outside policy"),
+        "cleared": ("unapproved.example.invalid", "Current: Destination outside policy → Proposed: No alert"),
+        "unchanged": ("change.apply", "Current: Tool outside policy → Proposed: Tool outside policy"),
+    }
+    for category, (target, findings) in expected.items():
+        row = lab.locator(f"#policy-lab-{category} li")
+        expect(row).to_have_count(1)
+        expect(row).to_contain_text(target)
+        expect(row).to_contain_text(findings)
+    expect(page.locator("#collector-count")).to_have_text("2 alerts in view")
+    lab.get_by_label("Proposed policy JSON").fill("{")
+    lab.get_by_role("button", name="Compare policies").click()
+    expect(lab.get_by_role("status")).to_contain_text("Comparison failed:")
+    expect(lab.locator("#policy-lab-results")).to_be_hidden()
+    lab.get_by_role("button", name="Copy active policy into editor").click()
+    lab.get_by_role("button", name="Compare policies").click()
+    expect(lab.get_by_role("status")).to_have_text("4 events evaluated · 0 new · 0 cleared · 2 unchanged")
+    print("Policy Lab: one new, one cleared, and one unchanged alert for the sample proposal.")
+
 def main():
     os.environ["WATCH_COLLECTOR_TOKENS"] = json.dumps({
         app: secrets.token_urlsafe(32) for app in ("inventory-app", "change-review-app")
@@ -90,7 +117,9 @@ def main():
         ]
         alerts = [row for row in records if row["finding"]]
         browser = playwright.chromium.launch()
-        before = inspect(browser.new_page(), alerts, Path(directory))
+        page = browser.new_page()
+        before = inspect(page, alerts, Path(directory))
+        check_policy_lab(page)
         compose("restart", "watch")
         wait_for_collector()
         assert inspect(browser.new_page(), alerts, Path(directory)) == before

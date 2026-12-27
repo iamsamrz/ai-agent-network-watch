@@ -7,7 +7,7 @@ import json
 import re
 import sqlite3
 
-from ai_agent_network_watch import decision_code
+from ai_agent_network_watch import decision_code, validate_policy
 
 
 IDENTIFIER = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}")
@@ -87,6 +87,26 @@ class Collector:
             return [dict(row) for row in db.execute(
                 "SELECT * FROM collected_event ORDER BY id DESC LIMIT 100"
             )]
+
+    def compare_policy(self, proposed):
+        validate_policy(proposed)
+        if proposed.keys() != self.policy.keys():
+            raise ValueError("Proposed policy must cover the same apps as the active collector policy")
+        events = self.timeline()
+        changes = {"new": [], "cleared": [], "unchanged": []}
+        for event in events:
+            def finding(policy):
+                return decision_code(event["kind"], event["target"], event["outcome"], policy[event["app"]])
+
+            current = finding(self.policy)
+            candidate = finding(proposed)
+            if current is None and candidate is None:
+                continue
+            category = "unchanged" if current and candidate else "new" if candidate else "cleared"
+            changes[category].append({
+                **event, "current_finding": current, "proposed_finding": candidate,
+            })
+        return {"evaluated": len(events), **changes}
 
     def incident(self, incident_id):
         with closing(self.connect()) as db:

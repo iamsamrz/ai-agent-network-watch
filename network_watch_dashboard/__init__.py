@@ -38,6 +38,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         return f"127.0.0.1:{self.server.server_port}"
 
     def do_POST(self):
+        if self.path == "/api/collector/policy-lab":
+            self.compare_policy()
+            return
         if self.path == "/api/collector/events":
             self.collect_event()
             return
@@ -104,12 +107,43 @@ class DashboardHandler(BaseHTTPRequestHandler):
         else:
             self.json_response(record, 201 if created else 200)
 
+    def compare_policy(self):
+        collector = getattr(self.server, "collector", None)
+        if collector is None:
+            self.send_error(404)
+            return
+        if self.headers.get("Host") != self.local_host or self.headers.get("Origin") != f"http://{self.local_host}":
+            self.send_error(403, "Open Policy Lab from the local dashboard")
+            return
+        length = self.headers.get("Content-Length", "")
+        if (not re.fullmatch(r"[1-9][0-9]{0,4}", length) or int(length) > 65536
+                or self.headers.get("Transfer-Encoding")
+                or self.headers.get_content_type() != "application/json"):
+            self.json_response({"error": "Expected a JSON policy up to 64 KiB"}, 400)
+            return
+        self.connection.settimeout(5)
+        try:
+            proposed = json.loads(self.rfile.read(int(length)))
+            result = collector.compare_policy(proposed)
+        except (ValueError, TimeoutError) as error:
+            self.json_response({"error": str(error)}, 422)
+        except sqlite3.Error:
+            self.json_response({"error": "Collector storage unavailable"}, 503)
+        else:
+            self.json_response(result)
+
     def do_GET(self):
         if self.headers.get("Host") != self.local_host:
             self.send_error(400, "Use the displayed loopback address")
             return
         collector = getattr(self.server, "collector", None)
         export = re.fullmatch(r"/api/collector/incidents/([1-9][0-9]{0,17})\.(json|md)", self.path)
+        if collector and self.path == "/api/collector/policy-lab":
+            self.json_response({
+                "current": collector.policy,
+                "example": json.loads((SAMPLES / "proposed-policy.json").read_text(encoding="utf-8")),
+            })
+            return
         if self.path == "/api/collector/timeline":
             self.json_response({"enabled": collector is not None,
                                 "events": collector.timeline() if collector else []})

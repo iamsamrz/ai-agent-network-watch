@@ -98,6 +98,44 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(json.loads(self.request("/api/collector/timeline")[1]),
                          {"enabled": False, "events": []})
 
+    def test_policy_lab_replays_without_mutating_history(self):
+        self.assertEqual(self.post(self.event)[0], 201)
+        self.assertEqual(self.post(dict(self.event, event_id="e2", kind="egress",
+                                        target="unapproved.example.invalid", outcome="blocked"))[0], 201)
+        self.assertEqual(self.post(dict(self.event, event_id="e3", app="change-review-app",
+                                        target="change.apply", outcome="blocked"),
+                                   Authorization=f"Bearer {TOKENS['change-review-app']}")[0], 201)
+        route = "/api/collector/policy-lab"
+        status, data = self.request(route)
+        self.assertEqual(status, 200)
+        policies = json.loads(data)
+        self.assertEqual(policies["current"], self.policy)
+        before = self.request("/api/collector/timeline")[1]
+        headers = {"Origin": f"http://127.0.0.1:{self.server.server_port}",
+                   "Content-Type": "application/json"}
+        status, payload = self.request(route, body=json.dumps(policies["example"]), headers=headers)
+        self.assertEqual(status, 200)
+        result = json.loads(payload)
+        self.assertEqual(result["evaluated"], 3)
+        for category, expected in {
+            "new": (None, "TOOL_OUTSIDE_POLICY"),
+            "cleared": ("EGRESS_OUTSIDE_POLICY", None),
+            "unchanged": ("TOOL_OUTSIDE_POLICY", "TOOL_OUTSIDE_POLICY"),
+        }.items():
+            alert, = result[category]
+            self.assertEqual((alert["current_finding"], alert["proposed_finding"]), expected)
+        self.assertEqual(self.request("/api/collector/timeline")[1], before)
+        self.assertEqual(json.loads(self.request(route)[1])["current"], self.policy)
+        self.assertEqual(self.request(route, body="{}")[0], 403)
+        self.assertEqual(self.request(route, body="", headers=headers)[0], 400)
+        self.assertEqual(self.request(route, body="{", headers=headers)[0], 422)
+        self.assertEqual(self.request(route, body=json.dumps({"different-app": next(iter(self.policy.values()))}),
+                                      headers=headers)[0], 422)
+        with patch.object(self.server.collector, "timeline", side_effect=sqlite3.OperationalError):
+            self.assertEqual(self.request(route, body=json.dumps(self.policy), headers=headers)[0], 503)
+        self.server.collector = None
+        self.assertEqual(self.request(route, body="{}", headers=headers)[0], 404)
+
     def test_configuration_validation(self):
         for tokens in ({}, [], dict.fromkeys(TOKENS, "x" * 32), dict(TOKENS, **{"inventory-app": "short"})):
             with self.subTest(tokens=tokens), self.assertRaises(ValueError):

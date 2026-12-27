@@ -14,6 +14,7 @@
       <a href="#overview">Overview</a>
       <a href="#telemetry">Telemetry</a>
       <a href="#alerts">Alert activity</a>
+      <a id="policy-lab-nav" href="#policy-lab" hidden>Policy Lab</a>
       <a id="collector-nav" href="#collector" hidden>Collector timeline</a>
       <a id="live-nav" href="#live" hidden>Live incidents</a>
     </nav>
@@ -54,6 +55,28 @@
       </div>
       <p id="collector-status" role="status">Waiting for audit events.</p>
       <ol id="collector-events" class="history" aria-label="Latest collected events"></ol>
+    </section>
+    <section class="panel" id="policy-lab" hidden aria-labelledby="policy-lab-title">
+      <h2 id="policy-lab-title">Policy Lab</h2>
+      <p>Replay the latest 100 saved events against the active policy and a proposed policy. Saved incidents and active rules stay unchanged.</p>
+      <form id="policy-lab-form">
+        <label for="proposed-policy">Proposed policy JSON</label>
+        <textarea id="proposed-policy" rows="12" spellcheck="false" required></textarea>
+        <div class="actions">
+          <button type="button" id="policy-lab-current">Copy active policy into editor</button>
+          <button type="button" id="policy-lab-sample" hidden>Load sample proposal</button>
+          <button type="submit" id="policy-lab-run">Compare policies</button>
+        </div>
+      </form>
+      <p id="policy-lab-status" role="status"></p>
+      <div id="policy-lab-results" hidden>
+        <h3 id="policy-lab-new-title">New alerts</h3>
+        <ul id="policy-lab-new" class="history" aria-labelledby="policy-lab-new-title"></ul>
+        <h3 id="policy-lab-cleared-title">Cleared alerts</h3>
+        <ul id="policy-lab-cleared" class="history" aria-labelledby="policy-lab-cleared-title"></ul>
+        <h3 id="policy-lab-unchanged-title">Unchanged alerts</h3>
+        <ul id="policy-lab-unchanged" class="history" aria-labelledby="policy-lab-unchanged-title"></ul>
+      </div>
     </section>
     <section class="panel" id="live" hidden aria-labelledby="live-title">
       <div class="panel-title">
