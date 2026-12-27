@@ -4,6 +4,7 @@ patch = subprocess
 include =
     */ai_agent_network_watch.py
     */network_watch_dashboard/__init__.py
+    */network_watch_dashboard/live.py
 
 [report]
 fail_under = 95

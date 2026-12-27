@@ -117,3 +117,48 @@ byId("healthy").addEventListener("click", () => run(["healthy"]));
 byId("red-team").addEventListener("click", () => run(["red-team"]));
 byId("sequence").addEventListener("click", () => run(["healthy", "red-team", "healthy"]));
 byId("activity-filter").addEventListener("change", renderHistory);
+
+function incidentRow(incident) {
+  const row = item(incident, incident.cleared_at ? "Cleared" : "Opened");
+  const dates = document.createElement("span");
+  dates.textContent = `Opened: ${incident.opened_at}` +
+    (incident.cleared_at ? ` · Cleared: ${incident.cleared_at}` : "");
+  const download = document.createElement("a");
+  download.href = `/api/incidents/${incident.id}.md`;
+  download.download = `incident-${incident.id}.md`;
+  download.textContent = `Download incident #${incident.id}`;
+  row.append(dates, download);
+  return row;
+}
+
+async function updateLive() {
+  let delay = 5;
+  try {
+    const response = await fetch("/api/live");
+    if (!response.ok) throw new Error("Live monitor unavailable");
+    const data = await response.json();
+    if (!data.enabled) return;
+    delay = Math.min(30, data.interval);
+    byId("mode-label").textContent = "REPLAY + LIVE AUDIT";
+    byId("live").hidden = false;
+    byId("live-nav").hidden = false;
+    byId("live-count").textContent = `${data.active} active`;
+    const last = data.updated ? `Last successful check: ${data.updated}` : "Waiting for the first valid snapshot.";
+    const status = data.error ? `Telemetry error: ${data.error}. ${last}` : last;
+    if (byId("live-status").textContent !== status) byId("live-status").textContent = status;
+    const list = byId("incident-list");
+    const rows = JSON.stringify(data.incidents);
+    if (list.dataset.rows !== rows) {
+      list.replaceChildren(...data.incidents.map(incidentRow));
+      list.dataset.rows = rows;
+    }
+    byId("live-empty").hidden = data.incidents.length > 0;
+  } catch {
+    if (!byId("live").hidden) {
+      byId("live-status").textContent = "Live monitor unavailable. Retrying.";
+    }
+  }
+  setTimeout(updateLive, delay * 1000);
+}
+
+updateLive();
