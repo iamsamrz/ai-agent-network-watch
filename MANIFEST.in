@@ -1,2 +1,3 @@
 include examples/*.json examples/*.jsonl examples/adapter_sample.py
 include .coveragerc watch.py
+recursive-include examples/multilanguage *.sh *.java *.cpp *.l *.txt *.json

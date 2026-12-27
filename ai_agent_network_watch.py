@@ -141,8 +141,12 @@ def main():
         from network_watch_dashboard import main as dashboard_main
         return dashboard_main(sys.argv[2:])
 
+    if sys.argv[1:2] == ["record"]:
+        from network_watch_adapter import record_main
+        return record_main(sys.argv[2:])
+
     parser = argparse.ArgumentParser(
-        description=__doc__, epilog="Run with dashboard --help for the local browser interface.",
+        description=__doc__, epilog="See dashboard --help or record --help for other commands.",
     )
     parser.add_argument("--policy", required=True, type=Path)
     parser.add_argument("--events", required=True, type=Path)

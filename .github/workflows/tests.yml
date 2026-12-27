@@ -82,6 +82,11 @@ jobs:
             -s "$GITHUB_WORKSPACE/tests" -p test_dashboard.py -v
           "$RUNNER_TEMP/watch-venv/bin/python" -m unittest discover \
             -s "$GITHUB_WORKSPACE/tests" -p test_adapter.py -v
+      - name: Verify Linux shell, Java, C++, and Flex producers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y flex default-jdk-headless
+          sh tests/check_languages.sh "$RUNNER_TEMP/watch-venv/bin/ai-agent-network-watch"
       - name: Upload distributions
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

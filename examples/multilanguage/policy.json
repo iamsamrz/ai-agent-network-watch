@@ -1,0 +1,7 @@
+{
+  "audit-demo": {
+    "tools": ["inventory.read"],
+    "egress_hosts": ["inventory.example.test"],
+    "heartbeat_seconds": 120
+  }
+}

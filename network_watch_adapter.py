@@ -39,7 +39,10 @@ class AuditAdapter:
         """Record the destination hostname, without storing the full URL."""
         if not isinstance(url, str):
             raise ValueError("network destination must be an HTTP(S) URL")
-        parsed = urlsplit(url)
+        try:
+            parsed = urlsplit(url)
+        except ValueError:
+            raise ValueError("network destination must be an HTTP(S) URL with a hostname") from None
         hostname = (parsed.hostname or "").rstrip(".")
         if parsed.scheme not in ("http", "https") or not hostname:
             raise ValueError("network destination must be an HTTP(S) URL with a hostname")
@@ -80,3 +83,48 @@ class AuditAdapter:
                 temporary.replace(self.path)
             finally:
                 temporary.unlink(missing_ok=True)
+
+
+def record_stream(stream, audit):
+    """Accept metadata-only records from a language-neutral JSON Lines stream."""
+    for number, line in enumerate(stream, 1):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+            if not isinstance(event, dict):
+                raise ValueError("expected a JSON object")
+            kind = event.get("kind")
+            if kind == "heartbeat" and event.keys() == {"kind"}:
+                audit.heartbeat()
+            elif kind == "tool_call" and event.keys() == {"kind", "name", "outcome"}:
+                audit.tool_call(event["name"], outcome=event["outcome"])
+            elif kind == "egress" and event.keys() == {"kind", "url", "outcome"}:
+                audit.network_request(event["url"], outcome=event["outcome"])
+            else:
+                raise ValueError("unexpected event kind or fields")
+        except ValueError as exc:
+            raise ValueError(f"input line {number}: {exc}") from None
+
+
+def record_main(argv):
+    """CLI entry point for one app's decision stream on standard input."""
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(description=record_main.__doc__)
+    parser.add_argument("--events", required=True, type=Path, help="Output JSONL snapshot")
+    parser.add_argument("--app", required=True, help="Application name from the policy")
+    parser.add_argument("--max-events", type=int, default=500)
+    parser.add_argument("--retention-seconds", type=int, default=300)
+    args = parser.parse_args(argv)
+    try:
+        audit = AuditAdapter(
+            args.events, args.app, max_events=args.max_events,
+            retention_seconds=args.retention_seconds,
+        )
+        record_stream(sys.stdin, audit)
+    except (OSError, ValueError) as exc:
+        print(f"audit recorder error: {exc}", file=sys.stderr)
+        return 2
+    return 0
