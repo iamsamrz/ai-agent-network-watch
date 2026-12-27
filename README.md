@@ -43,6 +43,12 @@ recorded one stale alert for the inventory app and one matching recovery:
 - [AMD64 v1.8.0 alert and recovery report (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.8.0/alert-recovery-amd64.zip)
 - [ARM64 v1.8.0 alert and recovery report (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.8.0/alert-recovery-arm64.zip)
 
+The [verified v1.9.0 queue recovery run](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52057472639)
+recorded all four queued events exactly once after the Docker collector restarted:
+
+- [AMD64 v1.9.0 queue recovery report (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.9.0/queue-recovery-amd64.zip)
+- [ARM64 v1.9.0 queue recovery report (ZIP)](https://www.samzemeer.com/reports/agent-network-watch/v1.9.0/queue-recovery-arm64.zip)
+
 ## Live collector with Docker Compose
 
 From a source checkout with Docker Compose and Python 3, generate distinct
