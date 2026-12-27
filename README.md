@@ -172,6 +172,33 @@ The collector exposes raw metrics at `http://127.0.0.1:8765/metrics`.
 SQLite retains accepted-event and alert totals, and the `watch-metrics`
 volume retains Prometheus samples.
 
+### Alerting and recovery
+
+The optional observability profile includes Alertmanager and a local
+webhook receiver. It sends notifications for stale apps, sustained scrape
+failures, and a sustained rejected-event rate above 12 per minute. Stale
+apps must stay stale through a 10-second evaluation window.
+
+After starting Compose, run one sample producer per terminal using the
+same collector credentials:
+
+```sh
+python3 examples/collector_demo.py --heartbeat-app inventory-app
+python3 examples/collector_demo.py --heartbeat-app change-review-app
+```
+
+Open the [local notification feed](http://127.0.0.1:8766/notifications).
+Stop only the inventory producer with **Ctrl+C**. After its policy's
+120-second staleness threshold and the rule evaluation delay, the receiver
+records a `firing` notification. Restart that producer to see the matching
+`resolved` notification. Leave change review running throughout.
+
+The receiver is a loopback demo with an in-memory history of the last
+200 notifications. Repeated deliveries for a retained alert episode
+do not add duplicate entries. Configure downstream routing in
+`observability/alertmanager.yml` for deployments that need durable or
+external notifications.
+
 ## Local dashboard
 
 ```sh

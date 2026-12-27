@@ -1,0 +1,26 @@
+groups:
+  - name: collector-health
+    rules:
+      - alert: CollectorAppStale
+        expr: watch_collector_app_stale == 1
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'No recent audit events from {{ $labels.app }}'
+          dashboard: 'http://127.0.0.1:3000/d/agent-watch-collector?viewPanel=3'
+      - alert: CollectorScrapeFailed
+        expr: up{job="agent-watch"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Prometheus cannot scrape the audit collector'
+      - alert: CollectorRejectedEventsHigh
+        expr: sum(rate(watch_collector_dropped_events_total[1m])) > 0.2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Collector rejected-event rate is above 12 per minute'
+          dashboard: 'http://127.0.0.1:3000/d/agent-watch-collector?viewPanel=2'
