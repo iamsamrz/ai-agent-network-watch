@@ -10,7 +10,7 @@ then install it in your virtual environment. The archive on the same release
 page contains the fictional sample files in `examples/`.
 
 ```sh
-python -m pip install ./ai_agent_network_watch-1.6.0-py3-none-any.whl
+python -m pip install ./ai_agent_network_watch-1.7.0-py3-none-any.whl
 ai-agent-network-watch --help
 ```
 
@@ -39,6 +39,15 @@ local credentials for the two fictional apps and start the dashboard:
 ```sh
 export WATCH_COLLECTOR_TOKENS="$(python3 -c 'import json, secrets; print(json.dumps({app: secrets.token_urlsafe(32) for app in ("inventory-app", "change-review-app")}))')"
 docker compose up --build -d
+python3 examples/collector_demo.py
+```
+
+To run the published v1.7.0 image from a checkout of the matching release
+tag, use the same credentials and run the following commands in that checkout:
+
+```sh
+export WATCH_IMAGE=ghcr.io/iamsamrz/ai-agent-network-watch:v1.7.0
+docker compose --profile observability up --no-build -d
 python3 examples/collector_demo.py
 ```
 
