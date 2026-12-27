@@ -1,0 +1,32 @@
+# AI Agent Network Watch
+
+Monitor tool use, network destinations, guardrail decisions, and telemetry health for AI applications. The fictional red-team replay is a set of audit records. The blue-team monitor compares them with a per-application policy and emits JSON alerts. It never sends network traffic or executes a recorded tool call.
+
+## Try it
+
+Requires Python 3.9 or newer and uses only the standard library.
+
+```sh
+python3 watch.py --policy examples/policy.json --events examples/healthy.jsonl --at 2026-01-01T12:00:10Z
+python3 watch.py --policy examples/policy.json --events examples/red-team-replay.jsonl --at 2026-01-01T12:00:10Z
+```
+
+The healthy replay exits 0. The red-team replay exits 3 and reports an allowed write outside policy, a blocked external destination, a guardrail block, and a stale heartbeat. Invalid data exits 2.
+
+## Continuous monitoring
+
+```sh
+python3 watch.py --policy policy.json --events current-events.jsonl --watch 5
+```
+
+Use your application gateway, tool runtime, or network proxy to produce JSON Lines in the sample format. Record app identity and allowed or blocked outcomes at the source. Write heartbeats even when an application is idle. The monitor uses exact tool names and exact hostnames, and reloads the event snapshot every polling interval. Publish bounded snapshots with an atomic file replacement. Keep the latest heartbeat for each app and the audit events you want to keep under review. Removing an event can clear its finding, so archive events separately for investigation.
+
+The watcher emits one record when a finding opens and another when it clears. On a malformed or unavailable snapshot it reports the error on stderr, retains the last findings, and retries. Keep the input and policy files writable only by trusted producers. The prototype trusts reported identity, destination, timestamp, and outcome. It does not inspect raw prompts, verify log provenance, or enforce policy.
+
+## Run the tests
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+GitHub Actions runs the same suite on pushes and pull requests with Python 3.9 and 3.14.
