@@ -81,7 +81,8 @@ def main():
         path.write_text(json.dumps(policy))
         env["WATCH_POLICY"] = str(path)
         try:
-            compose("up", "-d", "--build", "watch")
+            image_mode = "--no-build" if env.get("WATCH_VERIFY_PUBLISHED_IMAGE") == "1" else "--build"
+            compose("up", "-d", image_mode, "watch")
             await_value(lambda: read("http://127.0.0.1:8765/api/collector/timeline")["enabled"], "collector")
             with producer(review, tokens[review]):
                 with producer(inventory, tokens[inventory]):
