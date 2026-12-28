@@ -10,6 +10,17 @@
 
 Monitor tool use, network destinations, guardrail decisions, and telemetry health for AI applications. The fictional red-team replay is a set of audit records. The blue-team monitor compares them with a per-application policy and emits JSON alerts. It never sends network traffic or executes a recorded tool call.
 
+## iPhone Safari verification
+
+Verified by Samar on a physical iPhone in Safari on December 28, 2026, using the
+live [Timeline](https://www.samzemeer.com/agent-network-watch/#defense-preview)
+and [Policy Lab](https://www.samzemeer.com/agent-network-watch/#policy-lab) views.
+
+- Tapping the current view name beside **Menu** opened the menu on both views.
+- Tapping outside the menu closed it on both views.
+- With **Reduce Motion off**, the menu animated when opening and closing.
+- With **Reduce Motion on**, the menu opened and closed instantly.
+
 ## Install
 
 Requires Python 3.9 or newer and has no runtime dependencies. Download the
