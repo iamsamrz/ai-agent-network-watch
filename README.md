@@ -450,3 +450,23 @@ python -m pip install coverage==7.15.4
 python -m coverage run -m unittest discover -s tests -v
 python -m coverage report
 ```
+
+### Correlate a dependency advisory with a collector alert
+
+Supply PR review metadata and the ID of a saved collector alert. The command
+reads the public GitHub Advisory Database and the dashboard's loopback incident
+endpoint, then prints a JSON timeline. Use the collector's displayed port.
+
+```bash
+ai-agent-network-watch incident-timeline \
+  --review examples/incident-review.json --collector-port 8765 --incident-id 1
+```
+
+The example describes fictional PR #42 and references a real public advisory.
+To reproduce it, record a fictional staging alert for `inventory-app` with
+`sent_at` set to `2026-01-15T09:12:00Z` and substitute its returned incident ID.
+For your own data, set `reviewed_at` to the time the PR dependency was reviewed.
+The command requires matching service names and an alert observed within 24
+hours after the review. The relationship is always `unconfirmed`, and the
+report lists the advisory's version ranges for a reviewer to check against the
+deployed version.
