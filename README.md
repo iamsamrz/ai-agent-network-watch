@@ -14,17 +14,14 @@ Monitor tool use, network destinations, guardrail decisions, and telemetry healt
 
 [Monitor](https://www.samzemeer.com/agent-network-watch/#incident-monitor) · [Timeline](https://www.samzemeer.com/agent-network-watch/#defense-preview) · [Policy Lab](https://www.samzemeer.com/agent-network-watch/#policy-lab)
 
-Verified by Samar on a physical iPhone in Safari on December 28, 2026, using the
-live [Timeline](https://www.samzemeer.com/agent-network-watch/#defense-preview)
-and [Policy Lab](https://www.samzemeer.com/agent-network-watch/#policy-lab) views.
+Verified by Samar in Safari on a physical iPhone on December 28, 2026.
 
-- Opening **Monitor**, **Timeline**, or **Policy Lab** from this README in Safari
-  on the same iPhone loaded the matching view with the menu closed and its
-  name displayed beside **Menu**.
-- Tapping the current view name beside **Menu** opened the menu on Timeline and Policy Lab.
-- Tapping outside the menu closed it on both views.
-- With **Reduce Motion off**, the menu animated when opening and closing.
-- With **Reduce Motion on**, the menu opened and closed instantly.
+- Opening **Monitor**, **Timeline**, or **Policy Lab** from this README loaded
+  the matching view with the menu closed and its name beside **Menu**.
+- On all three views, tapping the view name opened the menu, and tapping
+  outside closed it.
+- With **Reduce Motion off**, opening and closing animated on all three views.
+- With **Reduce Motion on**, opening and closing were instant on all three views.
 
 ## Install
 
