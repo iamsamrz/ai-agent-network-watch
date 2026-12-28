@@ -228,11 +228,16 @@ async function updateCollector() {
   try {
     const response = await fetch("/api/collector/timeline");
     if (!response.ok) throw new Error("Collector unavailable");
-    const { enabled, events } = await response.json();
+    const { enabled, events, private: privateMonitor } = await response.json();
     if (!enabled) return;
     byId("collector").hidden = false;
     byId("collector-nav").hidden = false;
     byId("mode-label").textContent = "COLLECTOR CONNECTED";
+    if (privateMonitor && byId("collector-title").textContent !== "Private Incident Monitor") {
+      byId("collector-title").textContent = "Private Incident Monitor";
+      byId("collector-nav").textContent = "Incident Monitor";
+      byId("collector-alerts-only").checked = true;
+    }
     collectorEvents = events;
     byId("collector-connection").textContent = "Connected";
     byId("collector-total").textContent = events.length;
