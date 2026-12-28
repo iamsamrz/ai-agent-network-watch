@@ -470,3 +470,11 @@ The command requires matching service names and an alert observed within 24
 hours after the review. The relationship is always `unconfirmed`, and the
 report lists the advisory's version ranges for a reviewer to check against the
 deployed version.
+
+To refresh the incident from the local dashboard, start it with both
+`--collector-policy examples/collector-policy.json` and
+`--incident-review examples/incident-review.json`. Set the collector tokens
+as described in the collector setup. Click **Refresh incident** to fetch the
+current GitHub advisory and read all retained findings for the reviewed service
+in the 24-hour review window. The same incident can gain new alerts without
+changing its **Unconfirmed** relationship.

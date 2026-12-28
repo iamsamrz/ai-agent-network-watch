@@ -72,6 +72,35 @@ class CollectorTests(unittest.TestCase):
         self.assertIn(b"unexpected.invalid", before[0][1])
         self.assertEqual(self.request("/api/collector/incidents/1.json")[0], 404)
 
+    def test_connected_incident_refresh_includes_new_alert(self):
+        endpoint = "/api/connected-incident"
+        self.assertEqual(json.loads(self.request(endpoint)[1]), {"enabled": False})
+        self.server.incident_review = {
+            "reviewed_at": "2026-01-15T09:00:00Z", "service": "inventory-app",
+            "pull_request": "#42", "ecosystem": "pip", "package": "GitPython",
+            "advisory_id": "GHSA-2mqj-m65w-jghx",
+        }
+        advisory = {"ghsa_id": "GHSA-2mqj-m65w-jghx", "vulnerabilities": [
+            {"package": {"ecosystem": "pip", "name": "GitPython"}, "vulnerable_version_range": "< 3.1.41"},
+        ]}
+        with patch("network_watch_dashboard.incident_timeline.fetch_advisory", return_value=advisory) as fetch:
+            self.assertIsNone(json.loads(self.request(endpoint)[1])["report"])
+            for index, target in enumerate(("export.example", "staging-export.example"), 1):
+                event = dict(self.event, event_id=f"alert-{index}", kind="egress", target=target,
+                             outcome="blocked", sent_at=f"2026-01-15T09:{index:02d}:00Z")
+                self.assertEqual(self.post(event)[0], 201)
+                status, body = self.request(endpoint)
+                self.assertEqual(status, 200)
+                report = json.loads(body)["report"]
+                self.assertEqual(report["relationship"], "unconfirmed")
+                self.assertEqual(len(report["timeline"]), index + 1)
+                self.assertEqual(report["timeline"][-1]["target"], target)
+            self.assertEqual(fetch.call_count, 3)
+        with patch("network_watch_dashboard.incident_timeline.fetch_advisory", side_effect=OSError):
+            self.assertEqual(self.request(endpoint)[0], 503)
+        with patch("network_watch_dashboard.incident_timeline.fetch_advisory", return_value={}):
+            self.assertEqual(self.request(endpoint)[0], 422)
+
     def test_rejects_invalid_or_unauthorized_requests(self):
         self.assertEqual(self.post(self.event, Host="remote.invalid")[0], 403)
         self.assertEqual(self.post(self.event, Origin="http://127.0.0.1")[0], 403)

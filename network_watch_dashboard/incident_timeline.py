@@ -1,6 +1,6 @@
 """Build a read-only WhyFlagged timeline from GitHub and a local collector."""
 import argparse
-from datetime import timedelta
+from datetime import timedelta, timezone
 import json
 from pathlib import Path
 import re
@@ -15,6 +15,37 @@ def read_json(url):
     if len(payload) > 1_048_576:
         raise ValueError("Source response exceeds 1 MiB")
     return json.loads(payload)
+
+
+def fetch_advisory(ghsa):
+    if not re.fullmatch(r"GHSA-(?:[23456789cfghjmpqrvwx]{4}-){2}[23456789cfghjmpqrvwx]{4}", ghsa):
+        raise ValueError("Invalid GitHub advisory ID")
+    return read_json(f"https://api.github.com/advisories/{ghsa}")
+
+
+def runtime_entry(alert):
+    observed_at = timestamp(alert["sent_at"] or alert["received_at"])
+    return {
+        "kind": "runtime_alert",
+        "observed_at": observed_at.isoformat(),
+        "collector_incident_id": alert["id"],
+        "finding": alert["finding"],
+        "target": alert["target"],
+        "outcome": alert["outcome"],
+    }
+
+
+def refresh_timeline(review, collector):
+    reviewed_at = timestamp(review["reviewed_at"]).astimezone(timezone.utc)
+    alerts = collector.incident_findings(
+        review["service"], reviewed_at, reviewed_at + timedelta(hours=24),
+    )
+    advisory = fetch_advisory(review["advisory_id"])
+    if not alerts:
+        return None
+    report = build_timeline(review, advisory, {"incident": alerts[0]}, alerts[0]["id"])
+    report["timeline"].extend(runtime_entry(alert) for alert in alerts[1:])
+    return report
 
 
 def build_timeline(review, advisory, collector, incident_id):
@@ -57,14 +88,7 @@ def build_timeline(review, advisory, collector, incident_id):
                 "package": package,
                 "affected_ranges": ranges,
             },
-            {
-                "kind": "runtime_alert",
-                "observed_at": observed_at.isoformat(),
-                "collector_incident_id": incident_id,
-                "finding": alert["finding"],
-                "target": alert["target"],
-                "outcome": alert["outcome"],
-            },
+            runtime_entry(alert),
         ],
         "next_checks": [
             "Confirm which dependency version is deployed and compare it with the advisory.",
@@ -83,10 +107,7 @@ def main(argv):
         parser.error("Expected a valid collector port and incident ID")
     try:
         review = json.loads(args.review.read_text(encoding="utf-8"))
-        ghsa = review["advisory_id"]
-        if not re.fullmatch(r"GHSA-(?:[23456789cfghjmpqrvwx]{4}-){2}[23456789cfghjmpqrvwx]{4}", ghsa):
-            raise ValueError("Invalid GitHub advisory ID")
-        advisory = read_json(f"https://api.github.com/advisories/{ghsa}")
+        advisory = fetch_advisory(review["advisory_id"])
         collector = read_json(
             f"http://127.0.0.1:{args.collector_port}/api/collector/incidents/{args.incident_id}.json"
         )
