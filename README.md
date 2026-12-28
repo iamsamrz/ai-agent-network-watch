@@ -12,11 +12,13 @@ Monitor tool use, network destinations, guardrail decisions, and telemetry healt
 
 ## iPhone Safari verification
 
+[Monitor](https://www.samzemeer.com/agent-network-watch/#incident-monitor) · [Timeline](https://www.samzemeer.com/agent-network-watch/#defense-preview) · [Policy Lab](https://www.samzemeer.com/agent-network-watch/#policy-lab)
+
 Verified by Samar on a physical iPhone in Safari on December 28, 2026, using the
 live [Timeline](https://www.samzemeer.com/agent-network-watch/#defense-preview)
 and [Policy Lab](https://www.samzemeer.com/agent-network-watch/#policy-lab) views.
 
-- Opening either link from this README in Safari on the same iPhone loaded the
+- Opening the Timeline or Policy Lab link from this README in Safari on the same iPhone loaded the
   matching view with the menu closed and its name displayed beside **Menu**.
 - Tapping the current view name beside **Menu** opened the menu on both views.
 - Tapping outside the menu closed it on both views.
