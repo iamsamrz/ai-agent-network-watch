@@ -331,3 +331,49 @@ async function setupPolicyLab() {
 }
 
 setupPolicyLab().catch(() => {});
+
+async function refreshConnectedIncident() {
+  const panel = byId("connected-incident");
+  const button = byId("refresh-connected-incident");
+  const status = byId("connected-incident-status");
+  button.disabled = true;
+  status.textContent = "Refreshing incident…";
+  try {
+    const response = await fetch("/api/connected-incident", { cache: "no-store" });
+    const data = await response.json();
+    panel.hidden = !data.enabled;
+    if (!data.enabled) return;
+    if (!response.ok) throw new Error(data.error);
+    const report = data.report;
+    const events = byId("connected-incident-events");
+    const rows = (report?.timeline ?? []).map((entry) => {
+      const item = document.createElement("li");
+      const detail = document.createElement("span");
+      if (entry.kind === "dependency_advisory") {
+        const advisory = document.createElement("a");
+        advisory.href = entry.advisory_url;
+        advisory.textContent = entry.advisory_id;
+        item.append(advisory);
+        detail.textContent = `${entry.observed_at} · ${entry.pull_request} · ${entry.package}`;
+      } else {
+        const title = document.createElement("strong");
+        title.textContent = entry.target;
+        item.append(title);
+        detail.textContent = `${entry.observed_at} · Collector alert #${entry.collector_incident_id} · ${entry.finding}`;
+      }
+      item.append(detail);
+      return item;
+    });
+    events.replaceChildren(...rows);
+    status.textContent = report
+      ? `${report.service} · Needs review · Relationship: Unconfirmed`
+      : "Waiting for a collector alert in the PR review window.";
+  } catch (error) {
+    status.textContent = `Refresh failed: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+byId("refresh-connected-incident").addEventListener("click", refreshConnectedIncident);
+void refreshConnectedIncident();

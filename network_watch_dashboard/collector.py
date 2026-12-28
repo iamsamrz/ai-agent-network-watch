@@ -227,6 +227,19 @@ class Collector:
                 "SELECT * FROM collected_event ORDER BY id DESC LIMIT 100"
             )]
 
+    def incident_findings(self, app, start, end):
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                """SELECT * FROM collected_event
+                WHERE app = ? AND finding IS NOT NULL
+                  AND COALESCE(sent_at, received_at) BETWEEN ? AND ?
+                ORDER BY COALESCE(sent_at, received_at), id LIMIT 1001""",
+                (app, start.isoformat(), end.isoformat()),
+            ).fetchall()
+        if len(rows) > 1000:
+            raise ValueError("More than 1,000 alerts match the incident window")
+        return rows
+
     def review_events(self, app, start, end):
         clauses = []
         parameters = []

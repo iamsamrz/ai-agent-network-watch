@@ -14,6 +14,7 @@ from urllib.parse import parse_qs
 
 from ai_agent_network_watch import evaluate, read_policy, render_report, timestamp
 from network_watch_dashboard.collector import DEFAULT_RETENTION_SECONDS, Collector, markdown
+from network_watch_dashboard.incident_timeline import refresh_timeline
 from network_watch_dashboard.live import LiveMonitor
 from network_watch_dashboard.languages import PROGRAMS, run_language
 
@@ -160,6 +161,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_error(400, "Use the displayed loopback address")
             return
         collector = getattr(self.server, "collector", None)
+        if self.path == "/api/connected-incident":
+            review = getattr(self.server, "incident_review", None)
+            if not collector or review is None:
+                self.json_response({"enabled": False})
+                return
+            try:
+                report = refresh_timeline(review, collector)
+            except (KeyError, TypeError, ValueError, OverflowError) as error:
+                self.json_response({"enabled": True, "error": f"Invalid incident evidence: {error}"}, 422)
+            except (OSError, sqlite3.Error):
+                self.json_response({"enabled": True, "error": "Advisory or collector temporarily unavailable"}, 503)
+            else:
+                self.json_response({"enabled": True, "report": report})
+            return
         export = re.fullmatch(r"/api/collector/incidents/([1-9][0-9]{0,17})\.(json|md)", self.path)
         if collector and self.path == "/api/collector/policy-lab":
             self.json_response({
@@ -258,6 +273,7 @@ def main(argv):
     )
     parser.add_argument("--events", type=Path, help="Live audit snapshot (JSON Lines)")
     parser.add_argument("--policy", type=Path, help="Policy for the live snapshot")
+    parser.add_argument("--incident-review", type=Path, help="Enable the connected timeline using PR review JSON")
     parser.add_argument("--collector-policy", type=Path, help="Enable HTTP collection using this policy")
     parser.add_argument("--collector-retention-seconds", type=int, default=DEFAULT_RETENTION_SECONDS,
                         help="Collector event retention in seconds (default: 30 days)")
@@ -270,7 +286,9 @@ def main(argv):
         parser.error("--events and --policy must be specified together")
     if args.interval < 1:
         parser.error("--interval must be at least 1 second")
-    if args.db.resolve() in {path.resolve() for path in (args.events, args.policy, args.collector_policy) if path}:
+    if args.incident_review and not args.collector_policy:
+        parser.error("--incident-review requires --collector-policy")
+    if args.db.resolve() in {path.resolve() for path in (args.events, args.policy, args.collector_policy, args.incident_review) if path}:
         parser.error("--db must be separate from the policy and event files")
     try:
         monitor = (
@@ -282,6 +300,7 @@ def main(argv):
             collector = Collector(
                 args.db, read_policy(args.collector_policy), tokens, args.collector_retention_seconds,
             )
+        review = json.loads(args.incident_review.read_text(encoding="utf-8")) if args.incident_review else None
         bind = "0.0.0.0" if args.container_network else "127.0.0.1"
         with (
             ThreadingHTTPServer((bind, args.port), DashboardHandler) as server,
@@ -290,6 +309,7 @@ def main(argv):
         ):
             server.monitor = monitor
             server.collector = collector
+            server.incident_review = review
             server.metrics_host = f"watch:{server.server_port}" if args.container_network else None
             server.language_lock = Lock()
             server.language_reports = {}

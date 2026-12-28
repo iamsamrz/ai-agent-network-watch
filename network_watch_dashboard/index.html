@@ -56,6 +56,12 @@
       <p id="collector-status" role="status">Waiting for audit events.</p>
       <ol id="collector-events" class="history" aria-label="Latest collected events"></ol>
     </section>
+    <section class="panel" id="connected-incident" hidden aria-labelledby="connected-incident-title">
+      <h2 id="connected-incident-title">WhyFlagged incident timeline</h2>
+      <button id="refresh-connected-incident" type="button">Refresh incident</button>
+      <p id="connected-incident-status" role="status"></p>
+      <ol id="connected-incident-events" class="history" aria-label="Connected incident evidence"></ol>
+    </section>
     <section class="panel" id="policy-lab" hidden aria-labelledby="policy-lab-title">
       <h2 id="policy-lab-title">Policy Lab</h2>
       <p>Compare retained events against the active and proposed policies. Leave the time fields blank to include the full retention window.</p>
