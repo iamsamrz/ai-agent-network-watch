@@ -95,3 +95,25 @@ button:disabled { opacity: .55; cursor: wait; }
 
 .policy-lab-filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
 .policy-lab-filters > div { display: grid; gap: .3rem; }
+
+.collector-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .65rem;
+  margin: .9rem 0;
+}
+.collector-overview div {
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--mint);
+  background: #0a1320;
+  border-radius: .4rem;
+}
+.collector-overview div:nth-child(3) { border-top-color: var(--orange); }
+.collector-overview dt { color: var(--muted); font-size: .8rem; }
+.collector-overview dd { margin: .35rem 0 0; font: 1rem var(--mono); }
+.collector-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.collector-filters select { max-width: 100%; }
+.collector-alert-toggle { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; }
+.collector-alert-toggle input { accent-color: var(--mint); }
+.collector-finding strong { color: var(--orange); }

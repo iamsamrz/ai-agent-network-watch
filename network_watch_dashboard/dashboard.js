@@ -158,7 +158,7 @@ async function updateLive() {
     const data = await response.json();
     if (!data.enabled) return;
     delay = Math.min(30, data.interval);
-    byId("mode-label").textContent = "REPLAY + LIVE AUDIT";
+    if (byId("collector").hidden) byId("mode-label").textContent = "REPLAY + LIVE AUDIT";
     byId("live").hidden = false;
     byId("live-nav").hidden = false;
     byId("live-count").textContent = `${data.active} active`;
@@ -184,6 +184,7 @@ updateLive();
 
 function collectorRow(event) {
   const row = document.createElement("li");
+  if (event.finding) row.classList.add("collector-finding");
   const title = document.createElement("strong");
   title.textContent = event.finding ? (labels[event.finding] || event.finding) : "Within policy";
   const detail = document.createElement("span");
@@ -200,6 +201,29 @@ function collectorRow(event) {
   return row;
 }
 
+let collectorEvents = [];
+
+function renderCollector() {
+  const app = byId("collector-app-filter").value;
+  const alertsOnly = byId("collector-alerts-only").checked;
+  const visible = collectorEvents.filter((event) => (
+    (!app || event.app === app) && (!alertsOnly || event.finding)
+  ));
+  const list = byId("collector-events");
+  const rows = JSON.stringify(visible);
+  if (rows !== list.dataset.rows) {
+    list.replaceChildren(...visible.map(collectorRow));
+    list.dataset.rows = rows;
+  }
+  byId("collector-count").textContent = `${visible.length} of ${collectorEvents.length} events shown`;
+  byId("collector-status").textContent = visible.length
+    ? "Showing up to 100 recent events. Incident exports include all recorded events for the same app and request."
+    : collectorEvents.length ? "No events match these filters." : "Waiting for audit events.";
+}
+
+byId("collector-app-filter").addEventListener("change", renderCollector);
+byId("collector-alerts-only").addEventListener("change", renderCollector);
+
 async function updateCollector() {
   try {
     const response = await fetch("/api/collector/timeline");
@@ -208,17 +232,24 @@ async function updateCollector() {
     if (!enabled) return;
     byId("collector").hidden = false;
     byId("collector-nav").hidden = false;
-    const list = byId("collector-events");
-    const rows = JSON.stringify(events);
-    if (rows !== list.dataset.rows) {
-      list.replaceChildren(...events.map(collectorRow));
-      list.dataset.rows = rows;
+    byId("mode-label").textContent = "COLLECTOR CONNECTED";
+    collectorEvents = events;
+    byId("collector-connection").textContent = "Connected";
+    byId("collector-total").textContent = events.length;
+    byId("collector-alerts").textContent = events.filter((event) => event.finding).length;
+    const apps = [...new Set(events.map((event) => event.app))].sort();
+    byId("collector-apps").textContent = apps.length;
+    const select = byId("collector-app-filter");
+    const selected = select.value;
+    if (JSON.stringify(apps) !== select.dataset.apps) {
+      select.replaceChildren(new Option("All apps", ""), ...apps.map((app) => new Option(app, app)));
+      select.value = apps.includes(selected) ? selected : "";
+      select.dataset.apps = JSON.stringify(apps);
     }
-    byId("collector-count").textContent = `${events.filter((event) => event.finding).length} alerts in view`;
-    byId("collector-status").textContent = events.length
-      ? "Showing up to 100 recent events. Incident exports include all recorded events for the same app and request."
-      : "Waiting for audit events.";
+    renderCollector();
   } catch {
+    byId("collector-connection").textContent = "Reconnecting";
+    if (!byId("collector").hidden) byId("mode-label").textContent = "COLLECTOR RECONNECTING";
     byId("collector-status").textContent = "Collector unavailable. Retrying.";
   }
   setTimeout(updateCollector, 2000);
