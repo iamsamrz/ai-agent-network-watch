@@ -154,8 +154,12 @@ def main():
         from network_watch_adapter import record_main
         return record_main(sys.argv[2:])
 
+    if sys.argv[1:2] == ["incident-timeline"]:
+        from network_watch_dashboard.incident_timeline import main as timeline_main
+        return timeline_main(sys.argv[2:])
+
     parser = argparse.ArgumentParser(
-        description=__doc__, epilog="See dashboard --help or record --help for other commands.",
+        description=__doc__, epilog="See dashboard, record, or incident-timeline --help for other commands.",
     )
     parser.add_argument("--policy", required=True, type=Path)
     parser.add_argument("--events", required=True, type=Path)

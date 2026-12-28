@@ -1,0 +1,8 @@
+{
+  "pull_request": "#42 (fictional staging exercise)",
+  "reviewed_at": "2026-01-15T09:00:00Z",
+  "service": "inventory-app",
+  "ecosystem": "pip",
+  "package": "GitPython",
+  "advisory_id": "GHSA-2mqj-m65w-jghx"
+}
