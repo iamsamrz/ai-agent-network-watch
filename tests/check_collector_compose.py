@@ -55,7 +55,7 @@ def inspect(page, alerts, output):
     expect(page.get_by_role("heading", name="Collector timeline")).to_be_visible()
     rows = page.locator("#collector-events li")
     expect(rows).to_have_count(4)
-    expect(page.locator("#collector-count")).to_have_text("2 alerts in view")
+    expect(page.locator("#collector-alerts")).to_have_text("2")
     for target in ("inventory.read", "review.example.invalid"):
         expect(rows.filter(has_text=target)).to_contain_text("Within policy")
     for label in ("Destination outside policy", "Tool outside policy"):
@@ -99,7 +99,7 @@ def check_policy_lab(page):
         expect(row).to_have_count(1)
         expect(row).to_contain_text(target)
         expect(row).to_contain_text(findings)
-    expect(page.locator("#collector-count")).to_have_text("2 alerts in view")
+    expect(page.locator("#collector-alerts")).to_have_text("2")
     lab.get_by_label("Proposed policy JSON").fill("{")
     lab.get_by_role("button", name="Compare policies").click()
     expect(lab.get_by_role("status")).to_contain_text("Comparison failed:")
