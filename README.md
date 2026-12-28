@@ -478,3 +478,21 @@ as described in the collector setup. Click **Refresh incident** to fetch the
 current GitHub advisory and read all retained findings for the reviewed service
 in the 24-hour review window. The same incident can gain new alerts without
 changing its **Unconfirmed** relationship.
+
+### Private Incident Monitor
+
+Start a fresh loopback dashboard with `--private-monitor` to require sign-in
+for the dashboard, incident exports and other read APIs. The collector's event
+submission endpoint continues to use per-application bearer tokens.
+
+1. Set `WHYFLAGGED_MONITOR_PASSWORD` in the dashboard process environment to a
+   unique password of at least 24 characters. Configure `WATCH_COLLECTOR_TOKENS`
+   as in the collector setup.
+2. Run `ai-agent-network-watch dashboard --private-monitor --collector-policy examples/collector-policy.json`.
+3. Open the displayed loopback URL and sign in as `monitor` with that password.
+   Select **Incident Monitor**. It checks the collector every two seconds and
+   shows policy alerts by default. Turn off **Alerts only** to see recent events.
+
+Private mode is intended for the machine running the collector. The public
+WhyFlagged demo uses sample data. When using an existing collector, stop its
+previous dashboard process before starting private mode with the same database.

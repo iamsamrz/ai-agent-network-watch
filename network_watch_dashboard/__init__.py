@@ -1,7 +1,9 @@
 """Serve fictional replays and optional local live monitoring on loopback."""
 import argparse
+from base64 import b64encode
 from contextlib import nullcontext
 from datetime import datetime, timezone
+from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -40,13 +42,32 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def local_host(self):
         return f"127.0.0.1:{self.server.server_port}"
 
+    def dashboard_authorized(self):
+        expected = getattr(self.server, "dashboard_authorization", None)
+        if expected is None:
+            return True
+        if self.headers.get("Host") != self.local_host:
+            self.send_error(400, "Use the displayed loopback address")
+            return False
+        supplied = self.headers.get("Authorization", "").encode("latin-1")
+        if compare_digest(supplied, expected):
+            return True
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="WhyFlagged Incident Monitor", charset="UTF-8"')
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return False
+
     def do_POST(self):
         path, _, query = self.path.partition("?")
-        if path == "/api/collector/policy-lab":
-            self.compare_policy(query)
-            return
         if self.path == "/api/collector/events":
             self.collect_event()
+            return
+        if not self.dashboard_authorized():
+            return
+        if path == "/api/collector/policy-lab":
+            self.compare_policy(query)
             return
         if self.headers.get("Host") != self.local_host or self.headers.get("Origin") != f"http://{self.local_host}":
             self.send_error(403, "Run examples from the local dashboard")
@@ -145,6 +166,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.json_response(result)
 
     def do_GET(self):
+        if not self.dashboard_authorized():
+            return
         if self.path == "/metrics" and getattr(self.server, "collector", None):
             allowed = {self.local_host, getattr(self.server, "metrics_host", None)}
             if self.headers.get("Host", "") not in allowed:
@@ -184,6 +207,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/collector/timeline":
             self.json_response({"enabled": collector is not None,
+                                "private": getattr(self.server, "dashboard_authorization", None) is not None,
                                 "events": collector.timeline() if collector else []})
             return
         if export and collector:
@@ -266,6 +290,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--private-monitor", action="store_true", help="Require sign-in for the loopback dashboard")
     parser.add_argument("--port", type=int, default=8765, help="Local port (default: 8765)")
     parser.add_argument(
         "--container-network", action="store_true",
@@ -286,6 +311,14 @@ def main(argv):
         parser.error("--events and --policy must be specified together")
     if args.interval < 1:
         parser.error("--interval must be at least 1 second")
+    authorization = None
+    if args.private_monitor:
+        password = os.environ.get("WHYFLAGGED_MONITOR_PASSWORD", "")
+        if args.container_network or not args.collector_policy:
+            parser.error("--private-monitor requires a loopback collector")
+        if len(password) < 24:
+            parser.error("Set WHYFLAGGED_MONITOR_PASSWORD to at least 24 characters")
+        authorization = b"Basic " + b64encode(("monitor:" + password).encode("utf-8"))
     if args.incident_review and not args.collector_policy:
         parser.error("--incident-review requires --collector-policy")
     if args.db.resolve() in {path.resolve() for path in (args.events, args.policy, args.collector_policy, args.incident_review) if path}:
@@ -309,6 +342,7 @@ def main(argv):
         ):
             server.monitor = monitor
             server.collector = collector
+            server.dashboard_authorization = authorization
             server.incident_review = review
             server.metrics_host = f"watch:{server.server_port}" if args.container_network else None
             server.language_lock = Lock()

@@ -72,6 +72,25 @@ class CollectorTests(unittest.TestCase):
         self.assertIn(b"unexpected.invalid", before[0][1])
         self.assertEqual(self.request("/api/collector/incidents/1.json")[0], 404)
 
+    def test_private_monitor_requires_sign_in_without_breaking_ingestion(self):
+        self.server.dashboard_authorization = b"Basic dGVzdDp0ZXN0"
+        event = dict(self.event, kind="egress", target="export.example", outcome="blocked")
+        self.assertEqual(self.post(event)[0], 201)
+        for path in ("/", "/api/live", "/api/collector/timeline",
+                     "/api/collector/incidents/1.json", "/api/collector/incidents/1.md",
+                     "/api/connected-incident", "/api/collector/policy-lab", "/metrics"):
+            with self.subTest(path=path):
+                self.assertEqual(self.request(path)[0], 401)
+        auth = {"Authorization": "Basic dGVzdDp0ZXN0"}
+        status, content = self.request("/api/collector/timeline", headers=auth)
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(content)["private"])
+        self.assertEqual(json.loads(content)["events"][0]["target"], "export.example")
+        self.assertEqual(self.request("/api/collector/incidents/1.json", headers=auth)[0], 200)
+        self.assertEqual(self.request("/api/collector/timeline", headers={
+            **auth, "Host": "outside.example",
+        })[0], 400)
+
     def test_connected_incident_refresh_includes_new_alert(self):
         endpoint = "/api/connected-incident"
         self.assertEqual(json.loads(self.request(endpoint)[1]), {"enabled": False})
