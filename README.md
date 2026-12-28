@@ -16,6 +16,8 @@ Verified by Samar on a physical iPhone in Safari on December 28, 2026, using the
 live [Timeline](https://www.samzemeer.com/agent-network-watch/#defense-preview)
 and [Policy Lab](https://www.samzemeer.com/agent-network-watch/#policy-lab) views.
 
+- Opening either link from this README in Safari on the same iPhone loaded the
+  matching view with the menu closed and its name displayed beside **Menu**.
 - Tapping the current view name beside **Menu** opened the menu on both views.
 - Tapping outside the menu closed it on both views.
 - With **Reduce Motion off**, the menu animated when opening and closing.
