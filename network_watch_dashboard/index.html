@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI Agent Network Watch</title>
+  <title>WhyFlagged | Security monitoring</title>
   <link rel="stylesheet" href="/dashboard.css">
   <script src="/dashboard.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
-    <a class="brand" href="#overview"><span class="logo" aria-hidden="true">◈</span><span>Agent<br>Network Watch</span></a>
+    <a class="brand" href="#overview"><span class="logo" aria-hidden="true">◈</span><span>WhyFlagged</span></a>
     <nav aria-label="Dashboard">
       <a href="#overview">Overview</a>
       <a href="#telemetry">Telemetry</a>
@@ -21,11 +21,11 @@
     <p class="local"><span></span> Loopback only</p>
   </aside>
   <main id="overview">
-    <div class="topline"><span>Operations / Replay console</span><span class="mode" id="mode-label">FICTIONAL TELEMETRY</span></div>
+    <div class="topline"><span>Security monitoring</span><span class="mode" id="mode-label">FICTIONAL TELEMETRY</span></div>
     <header class="hero">
       <div class="hero-copy">
-        <h1>AI Agent<br>Network Watch</h1>
-        <p>Inspect policy violations and track how alerts open and clear across two simulated AI applications.</p>
+        <h1>WhyFlagged</h1>
+        <p>Review policy alerts from connected applications or run a fictional replay to practise investigating a finding.</p>
       </div>
       <div class="radar" aria-hidden="true"><i></i><i></i><i></i><b></b><span></span></div>
     </header>
@@ -52,6 +52,17 @@
       <div class="panel-title">
         <h2 id="collector-title">Collector timeline</h2>
         <strong id="collector-count"></strong>
+      </div>
+      <dl class="collector-overview" aria-label="Collector overview">
+        <div><dt>Collector connection</dt><dd id="collector-connection">Waiting</dd></div>
+        <div><dt>Recent events</dt><dd id="collector-total">0</dd></div>
+        <div><dt>Policy alerts</dt><dd id="collector-alerts">0</dd></div>
+        <div><dt>Reporting apps</dt><dd id="collector-apps">0</dd></div>
+      </dl>
+      <div class="collector-filters">
+        <label for="collector-app-filter">Application</label>
+        <select id="collector-app-filter"><option value="">All apps</option></select>
+        <label class="collector-alert-toggle"><input type="checkbox" id="collector-alerts-only"> Alerts only</label>
       </div>
       <p id="collector-status" role="status">Waiting for audit events.</p>
       <ol id="collector-events" class="history" aria-label="Latest collected events"></ol>
