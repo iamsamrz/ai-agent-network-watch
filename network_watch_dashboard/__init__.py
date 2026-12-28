@@ -206,9 +206,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             })
             return
         if self.path == "/api/collector/timeline":
-            self.json_response({"enabled": collector is not None,
-                                "private": getattr(self.server, "dashboard_authorization", None) is not None,
-                                "events": collector.timeline() if collector else []})
+            data = {"enabled": collector is not None, "events": collector.timeline() if collector else []}
+            if getattr(self.server, "dashboard_authorization", None) is not None:
+                data["private"] = True
+            self.json_response(data)
             return
         if export and collector:
             report = collector.incident(int(export[1]))
