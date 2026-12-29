@@ -11,6 +11,21 @@ and run the **WhyFlagged** target. To run on a connected iPhone, select your
 development team in the target’s Signing & Capabilities settings. The demo
 uses bundled sample data and makes no calls to a collector.
 
+## Try the guided demo
+
+The **What did the AI just do?** welcome screen explains what WhyFlagged
+shows and introduces the fictional stock lookup and website request.
+
+1. In **Monitor**, tap **Run sample assistant**. The stock lookup passes
+   and the unapproved website request is flagged.
+2. Tap **Open incident timeline** to see why the request was flagged and
+   what to check next.
+3. Tap **Open Policy Lab**, turn on **Approve export.example**, and tap
+   **Run with this policy**. Both actions pass. In Timeline, the result
+   reads **No incident. Both actions passed.**
+
+Tap **Reset demo** in Monitor to return to the welcome screen and try it again.
+
 ## Physical iPhone verification
 
 Verified on an iPhone 18 Pro Max running iOS 27.2.1 with a development build.
