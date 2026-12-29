@@ -82,3 +82,17 @@ and an authenticated staging webhook to verify the recurring
 - **Retries and restarts:** An exact event retry kept the original deadline.
   After a simulated lost webhook response, the receiver retained one
   notification. A later restart made no additional delivery attempt.
+
+## Verified reminder delivery history
+
+The [passing reminder-history regression test on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52563184393/job/162635508960#step:4:1) checked the
+private timeline with an authenticated staging receiver and a simulated clock.
+
+- **Cancelled:** Acknowledgement stopped delivery. No last attempt was recorded.
+- **Retrying:** The receiver was unavailable. The last attempt was recorded at
+  the five-minute deadline.
+- **Delivered after retry:** The original deadline stayed unchanged. The last
+  attempt updated to the successful recovery attempt two simulated seconds later.
+
+The receiver recorded exactly one reminder despite a lost response and an exact
+event retry. A later restart made no additional delivery attempt.
