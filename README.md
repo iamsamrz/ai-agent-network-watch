@@ -193,6 +193,10 @@ The [passing resolution regression test on `main`](https://github.com/iamsamrz/a
 checks that an exact replay preserves the resolution and its evidence, while
 a fresh export attempt opens a separate alert.
 
+The [passing recurrence regression test on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52553499719/job/162601709498#step:4:1)
+checks that exact retries add no recurrences, a fresh matching alert links to
+the prior resolution, and different apps or tools stay separate.
+
 The sample starts an isolated loopback collector. An OpenTelemetry SDK exporter
 forwards the tool name, reported outcome, and trace ID through the authenticated
 audit adapter. The collector records two actions on the same trace. It finds
