@@ -19,6 +19,10 @@ On December 29, 2026, a test enquiry submitted from the live form was sent
 through Resend and confirmed in Samar’s Gmail inbox. The test reference
 was `WF-PILOT-1229`.
 
+A follow-up test on December 29, 2026 opened the pilot form from the README
+link and submitted an enquiry on the live site. The message arrived in Samar’s
+Gmail inbox with test reference `WF-README-1229-A`.
+
 ## iPhone app
 
 [WhyFlagged for iPhone and Xcode setup](ios/README.md) includes instructions for running the SwiftUI app and results from both demo scenarios on a physical iPhone.
