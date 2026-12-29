@@ -7,11 +7,12 @@ from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
 from threading import Thread
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 
+from examples.check_staging_handoff import verify_handoff
 from network_watch_adapter import HTTPAuditAdapter
 from network_watch_dashboard import DashboardHandler
 from network_watch_dashboard.collector import Collector
@@ -85,7 +86,8 @@ def verify_demo():
             run_sample(HTTPAuditAdapter(path / "queue.db", APP, token, collector_url=url))
             events = get_json(url + "/api/collector/timeline")["events"]
             (incident,) = [event for event in events if event["finding"]]
-            report = get_json(url + f"/api/collector/incidents/{incident['id']}.json")
+            report_url = url + f"/api/collector/incidents/{incident['id']}.json"
+            report = get_json(report_url)
             first, second = report["timeline"]
             assert first["finding"] is None and first["target"] == "inventory.read"
             assert second["finding"] == "TOOL_OUTSIDE_POLICY" and second["target"] == "inventory.export"
@@ -93,11 +95,21 @@ def verify_demo():
             assert report["reason"] and report["next_step"]
             assert b"fictional-private-value" not in (path / "audit.db").read_bytes()
             assert b"fictional-private-value" not in (path / "queue.db").read_bytes()
+            replay = {key: incident[key] for key in (
+                "app", "event_id", "request_id", "kind", "target", "outcome", "sent_at",
+            )}
+            request = Request(url + "/api/collector/events", json.dumps({"version": 1, **replay}).encode(),
+                              {"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+            with urlopen(request, timeout=5) as response:
+                assert response.status == 200 and json.load(response)["id"] == incident["id"]
+            assert get_json(url + "/api/collector/timeline")["events"] == events
+            handoff = verify_handoff(path / "handoff.db", report, report_url)
         finally:
             server.shutdown()
             worker.join()
     return {
         "app": APP,
+        "handoff": handoff,
         "actions": [{key: row[key] for key in ("target", "outcome", "finding")} for row in report["timeline"]],
         "reason": report["reason"],
         "next_step": report["next_step"],

@@ -196,6 +196,15 @@ rule was violated and what to check with the app owner. Tool arguments stay
 outside the audit queue and collector. The sample uses SDK spans and a dedicated
 exporter for this metadata. The collector keeps its existing audit protocol.
 
+The staging replay also sends the incident reason, next step, and local report
+link to a bearer-authenticated loopback webhook. The SQLite outbox keeps pending
+notifications across restarts and uses the collector event ID as the delivery
+key. The staging receiver rejects missing credentials and deduplicates retries
+using that key. The replay checks normal delivery, duplicate enqueue, receiver
+outage, and a lost acknowledgement during recovery. The public monitor shows
+those verified outcomes using fictional data and links to the public incident
+report.
+
 ### Queue audit events from Python
 
 `HTTPAuditAdapter` records audit metadata to a local SQLite queue before
