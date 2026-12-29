@@ -38,3 +38,20 @@ The [passing acknowledgement regression test on main](https://github.com/iamsamr
 server records the reviewer and UTC time and that both values survive reopening
 the collector and replaying the event. The timestamp above comes from the
 separate staging browser test.
+
+## Verified resolution
+
+In the private staging browser test, `staging-reviewer` resolved the original
+`inventory.export` incident at **2026-12-29 15:16:36 UTC**. The reviewer recorded
+that the inventory assistant needed lookup access only and attached a newer
+collector event showing the same export action was still blocked.
+
+- **Exact replay:** After a dashboard restart, replaying the original event
+  preserved its resolution and linked blocked-event evidence.
+- **Fresh attempt:** A new event ID opened a separate
+  `TOOL_OUTSIDE_POLICY` alert for `inventory.export`.
+
+The [passing resolution regression test on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52550555194/job/162591442423#step:4:1) verifies that reopening
+the collector and replaying the original event preserves the stored resolution
+and evidence and that a fresh attempt opens a separate alert. The exact
+timestamp above comes from the staging browser test.

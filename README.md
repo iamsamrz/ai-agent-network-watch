@@ -189,6 +189,10 @@ without signing in. The [passing acknowledgement regression test on `main`](http
 checks that the reviewer and UTC timestamp survive reopening the collector
 and replaying the same event.
 
+The [passing resolution regression test on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52550555194/job/162591442423#step:4:1)
+checks that an exact replay preserves the resolution and its evidence, while
+a fresh export attempt opens a separate alert.
+
 The sample starts an isolated loopback collector. An OpenTelemetry SDK exporter
 forwards the tool name, reported outcome, and trace ID through the authenticated
 audit adapter. The collector records two actions on the same trace. It finds
