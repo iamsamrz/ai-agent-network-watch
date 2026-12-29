@@ -611,6 +611,10 @@ receipt. The receiver must persist and deduplicate the supplied
 `Idempotency-Key` before acknowledging delivery so a lost HTTP response
 cannot create a second notification.
 
+The [passing reminder-history regression test on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52563184393/job/162635508960#step:4:1) verifies the
+deadline, last attempt, cancellation, and delivery after recovery. See the
+[public reminder delivery history](docs/otel-staging-incident.md#verified-reminder-delivery-history).
+
 When reminders are enabled, the private Incident Monitor shows each recurring
 export alert’s deadline and last recorded attempt in UTC. **Waiting** means no
 delivery was attempted. **Cancelled** means acknowledgement stopped further
