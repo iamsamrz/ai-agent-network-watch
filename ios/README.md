@@ -15,16 +15,20 @@ uses bundled sample data and makes no calls to a collector.
 
 ## Try the guided demo
 
-The **What did the AI just do?** welcome screen explains what WhyFlagged
-shows and introduces the fictional stock lookup and website request.
+Monitor starts with the **What did the AI just do?** welcome card. The
+sample assistant preview shows the two actions it will try.
 
-1. In **Monitor**, tap **Run sample assistant**. The stock lookup passes
-   and the unapproved website request is flagged.
-2. Tap **Open incident timeline** to see why the request was flagged and
-   what to check next.
-3. Tap **Open Policy Lab**, turn on **Approve export.example**, and tap
-   **Run with this policy**. Both actions pass. In Timeline, the result
-   reads **No incident. Both actions passed.**
+<img src="docs/monitor-dashboard.png" alt="Redesigned WhyFlagged Monitor welcome screen with the sample assistant preview and Run sample assistant button" width="300" />
+
+1. In **Monitor**, tap **Run sample assistant**. The result shows **1 Passed**
+   and **1 Flagged**. The stock lookup is allowed and the outside website
+   request needs review. Each action shows its reason below the result.
+2. Tap **Review flagged request** to open **Timeline**. It explains why
+   `export.example` was blocked, what evidence is available, and what
+   to check next.
+3. Tap **Open Policy Lab** in Timeline, turn on **Approve export.example**,
+   and tap **Run with this policy**. Monitor shows **2 Passed** and
+   **0 Flagged**. Timeline reads **No incident. Both actions passed.**
 
 Tap **Reset demo** in Monitor to return to the welcome screen and try it again.
 
