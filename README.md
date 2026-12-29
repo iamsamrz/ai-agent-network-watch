@@ -182,9 +182,9 @@ python -m pip install opentelemetry-sdk==1.39.1
 python -m examples.staging_otel
 ```
 
-The [verified OpenTelemetry log on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52481362685/job/162356471881#step:8:1)
-shows exactly one incident for `inventory.export`, including why it was flagged
-and what to check next. Read the [public incident report](docs/otel-staging-incident.md)
+The [verified OpenTelemetry and webhook log on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52485224465/job/162369403789#step:8:1)
+shows one `inventory.export` notification, zero duplicate notifications, and
+one delivery after recovery. Read the [public incident report](docs/otel-staging-incident.md)
 without signing in.
 
 The sample starts an isolated loopback collector. An OpenTelemetry SDK exporter
