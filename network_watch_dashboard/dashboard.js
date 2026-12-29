@@ -260,6 +260,21 @@ function collectorRow(event) {
       });
       row.append(button, feedback);
     }
+    if (event.prior_incident_id) {
+      const recurrent = document.createElement("strong");
+      recurrent.textContent = "This happened again";
+      const decision = document.createElement("span");
+      decision.textContent = `Incident #${event.prior_incident_id} was resolved at ${event.prior_resolved_at} · ${event.prior_resolution_reason}`;
+      const evidence = document.createElement("a");
+      evidence.href = `/api/collector/incidents/${event.prior_evidence_id}.json`;
+      evidence.textContent = `Review prior blocked evidence #${event.prior_evidence_id}`;
+      row.append(recurrent, decision, evidence);
+    }
+    if (event.recurrence_count > 0) {
+      const count = document.createElement("span");
+      count.textContent = `Later matching alerts: ${event.recurrence_count}`;
+      row.append(count);
+    }
     if (event.resolved_at) {
       const resolution = document.createElement("span");
       resolution.textContent = `Resolved by ${event.resolved_by} at ${event.resolved_at} · ${event.resolution_reason}`;

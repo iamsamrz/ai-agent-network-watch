@@ -68,6 +68,13 @@ class Collector:
                     evidence_id INTEGER NOT NULL,
                     evidence_received_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS incident_recurrence (
+                    incident_id INTEGER PRIMARY KEY REFERENCES collected_event(id) ON DELETE CASCADE,
+                    prior_id INTEGER NOT NULL REFERENCES incident_resolution(incident_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS recurrence_by_prior ON incident_recurrence(prior_id);
+                CREATE INDEX IF NOT EXISTS collected_finding_identity
+                    ON collected_event(app, kind, target, finding) WHERE finding IS NOT NULL;
                 CREATE TABLE IF NOT EXISTS collector_totals (
                     app TEXT PRIMARY KEY,
                     events INTEGER NOT NULL,
@@ -174,6 +181,14 @@ class Collector:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (incident_id, app, event_id, request_id, kind, target, outcome, now.isoformat(), finding, sent_at),
             )
+            if finding is not None:
+                db.execute("""INSERT INTO incident_recurrence (incident_id, prior_id)
+                    SELECT ?, p.id FROM collected_event p
+                    JOIN incident_resolution r ON r.incident_id = p.id
+                    WHERE p.app = ? AND p.kind = ? AND p.target = ? AND p.finding = ?
+                      AND r.resolved_at < ?
+                    ORDER BY r.resolved_at DESC, p.id DESC LIMIT 1""",
+                    (incident_id, app, kind, target, finding, sent_at or now.isoformat()))
             db.execute("""
                 INSERT INTO collector_totals(app, events, alerts) VALUES (?, 1, ?)
                 ON CONFLICT(app) DO UPDATE SET events = events + 1, alerts = alerts + excluded.alerts
@@ -276,10 +291,15 @@ class Collector:
         query = "SELECT * FROM collected_event ORDER BY id DESC LIMIT 100"
         if private:
             query = """SELECT e.*, a.acknowledged_by, a.acknowledged_at,
-                r.resolved_by, r.resolved_at, r.resolution_reason, r.evidence_id, r.evidence_received_at
+                r.resolved_by, r.resolved_at, r.resolution_reason, r.evidence_id, r.evidence_received_at,
+                c.prior_id AS prior_incident_id, p.resolved_at AS prior_resolved_at,
+                p.resolution_reason AS prior_resolution_reason, p.evidence_id AS prior_evidence_id,
+                (SELECT count(*) FROM incident_recurrence n WHERE n.prior_id = e.id) AS recurrence_count
                 FROM collected_event e
                 LEFT JOIN incident_acknowledgement a ON a.incident_id = e.id
                 LEFT JOIN incident_resolution r ON r.incident_id = e.id
+                LEFT JOIN incident_recurrence c ON c.incident_id = e.id
+                LEFT JOIN incident_resolution p ON p.incident_id = c.prior_id
                 ORDER BY e.id DESC LIMIT 100"""
         with closing(self.connect()) as db:
             return [dict(row) for row in db.execute(query)]
