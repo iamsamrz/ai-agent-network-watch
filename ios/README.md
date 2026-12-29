@@ -32,6 +32,19 @@ sample assistant preview shows the two actions it will try.
 
 Tap **Reset demo** in Monitor to return to the welcome screen and try it again.
 
+## Compare outcomes
+
+Open **Compare outcomes** from **Monitor** after running the sample, or tap
+**Compare outcomes** directly in **Policy Lab**. The comparison shows both
+versions of the same sample run:
+
+- **Unapproved:** The stock lookup passes, the website request is flagged,
+  and Timeline has an incident.
+- **Approved:** Both actions pass, and Timeline has no incident.
+
+The comparison leaves your current run and sample policy unchanged. Tap
+**Try it in Policy Lab** to test the approval yourself, or **Done** to close it.
+
 ## Learn guide and Monitor explanations
 
 The welcome screen shows the WhyFlagged logo. The question-mark pennant
