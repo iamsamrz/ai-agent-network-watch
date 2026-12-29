@@ -66,6 +66,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         if not self.dashboard_authorized():
             return
+        acknowledgement = re.fullmatch(r"/api/collector/incidents/([1-9][0-9]{0,17})/acknowledge", self.path)
+        if acknowledgement:
+            self.acknowledge_incident(int(acknowledgement[1]))
+            return
         if path == "/api/collector/policy-lab":
             self.compare_policy(query)
             return
@@ -97,6 +101,28 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def json_response(self, data, status=200):
         self.respond(json.dumps(data).encode(), "application/json; charset=utf-8", status=status)
+
+    def acknowledge_incident(self, incident_id):
+        collector = getattr(self.server, "collector", None)
+        username = getattr(self.server, "dashboard_username", None)
+        if collector is None or not getattr(self.server, "dashboard_authorization", None) or not username:
+            self.send_error(404)
+            return
+        if self.headers.get("Origin") != f"http://{self.local_host}":
+            self.send_error(403, "Acknowledge from the private Incident Monitor")
+            return
+        if self.headers.get("Content-Length") not in (None, "0") or self.headers.get("Transfer-Encoding"):
+            self.send_error(400, "Acknowledgement takes no input")
+            return
+        try:
+            acknowledgement = collector.acknowledge(incident_id, username)
+        except sqlite3.Error:
+            self.send_error(503, "Collector storage unavailable")
+            return
+        if acknowledgement is None:
+            self.send_error(404)
+            return
+        self.json_response(acknowledgement)
 
     def collect_event(self):
         collector = getattr(self.server, "collector", None)
@@ -206,8 +232,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             })
             return
         if self.path == "/api/collector/timeline":
-            data = {"enabled": collector is not None, "events": collector.timeline() if collector else []}
-            if getattr(self.server, "dashboard_authorization", None) is not None:
+            private = getattr(self.server, "dashboard_authorization", None) is not None
+            data = {"enabled": collector is not None, "events": collector.timeline(private=private) if collector else []}
+            if private:
                 data["private"] = True
             self.json_response(data)
             return
@@ -313,13 +340,17 @@ def main(argv):
     if args.interval < 1:
         parser.error("--interval must be at least 1 second")
     authorization = None
+    username = None
     if args.private_monitor:
         password = os.environ.get("WHYFLAGGED_MONITOR_PASSWORD", "")
         if args.container_network or not args.collector_policy:
             parser.error("--private-monitor requires a loopback collector")
         if len(password) < 24:
             parser.error("Set WHYFLAGGED_MONITOR_PASSWORD to at least 24 characters")
-        authorization = b"Basic " + b64encode(("monitor:" + password).encode("utf-8"))
+        username = os.environ.get("WHYFLAGGED_MONITOR_USERNAME", "monitor")
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,63}", username):
+            parser.error("WHYFLAGGED_MONITOR_USERNAME must be a valid account name")
+        authorization = b"Basic " + b64encode(f"{username}:{password}".encode("utf-8"))
     if args.incident_review and not args.collector_policy:
         parser.error("--incident-review requires --collector-policy")
     if args.db.resolve() in {path.resolve() for path in (args.events, args.policy, args.collector_policy, args.incident_review) if path}:
@@ -344,6 +375,7 @@ def main(argv):
             server.monitor = monitor
             server.collector = collector
             server.dashboard_authorization = authorization
+            server.dashboard_username = username
             server.incident_review = review
             server.metrics_host = f"watch:{server.server_port}" if args.container_network else None
             server.language_lock = Lock()

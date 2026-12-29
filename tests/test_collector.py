@@ -87,6 +87,43 @@ class CollectorTests(unittest.TestCase):
         for key in ("reason", "next_step"):
             self.assertIn(report[key].encode(), markdown)
 
+    def test_acknowledgement_is_private_and_survives_reopen_and_replay(self):
+        event = dict(self.event, target="inventory.export", outcome="blocked")
+        self.assertEqual(self.post(event)[0], 201)
+        path = "/api/collector/incidents/1/acknowledge"
+        auth = {"Authorization": "Basic dGVzdDp0ZXN0"}
+        self.assertEqual(self.request(path, body=b"")[0], 404)
+        self.server.dashboard_authorization = auth["Authorization"].encode()
+        self.server.dashboard_username = "staging-reviewer"
+        self.assertEqual(self.request(path, body=b"")[0], 401)
+        self.assertEqual(self.request(path, body=b"", headers=auth)[0], 403)
+        headers = {**auth, "Origin": f"http://127.0.0.1:{self.server.server_port}"}
+        self.assertEqual(self.request(path, body=b"forged actor", headers=headers)[0], 400)
+        self.assertEqual(self.request(path.replace("/1/", "/2/"), body=b"", headers=headers)[0], 404)
+        with patch.object(self.server.collector, "acknowledge", side_effect=sqlite3.OperationalError):
+            self.assertEqual(self.request(path, body=b"", headers=headers)[0], 503)
+
+        start = datetime.now(timezone.utc)
+        status, body = self.request(path, body=b"", headers=headers)
+        end = datetime.now(timezone.utc)
+        self.assertEqual(status, 200)
+        recorded = json.loads(body)
+        self.assertEqual(recorded["acknowledged_by"], "staging-reviewer")
+        self.assertLessEqual(start, datetime.fromisoformat(recorded["acknowledged_at"]))
+        self.assertLessEqual(datetime.fromisoformat(recorded["acknowledged_at"]), end)
+
+        self.server.collector = Collector(self.database, self.policy, TOKENS)
+        self.assertEqual(self.post(event)[0], 200)
+        self.assertEqual(json.loads(self.request(path, body=b"", headers=headers)[1]), recorded)
+        timeline = "/api/collector/timeline"
+        (stored,) = json.loads(self.request(timeline, headers=auth)[1])["events"]
+        self.assertEqual({key: stored[key] for key in recorded}, recorded)
+        self.server.dashboard_authorization = None
+        (public,) = json.loads(self.request(timeline)[1])["events"]
+        self.assertNotIn("acknowledged_by", public)
+        self.server.collector.prune(end + timedelta(days=31))
+        self.assertIsNone(self.server.collector.acknowledge(1, "staging-reviewer"))
+
     def test_private_monitor_requires_sign_in_without_breaking_ingestion(self):
         self.server.dashboard_authorization = b"Basic dGVzdDp0ZXN0"
         event = dict(self.event, kind="egress", target="export.example", outcome="blocked")

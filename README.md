@@ -552,9 +552,18 @@ submission endpoint continues to use per-application bearer tokens.
    unique password of at least 24 characters. Configure `WATCH_COLLECTOR_TOKENS`
    as in the collector setup.
 2. Run `ai-agent-network-watch dashboard --private-monitor --collector-policy examples/collector-policy.json`.
-3. Open the displayed loopback URL and sign in as `monitor` with that password.
+3. Open the displayed loopback URL and sign in with the configured username
+   (default `monitor`) and password.
    Select **Incident Monitor**. It checks the collector every two seconds and
    shows policy alerts by default. Turn off **Alerts only** to see recent events.
+
+In the **Private Incident Monitor**, sign in and select **Acknowledge incident**.
+WhyFlagged records the first acknowledgement with the signed-in account name
+and server UTC time. The record follows the incident’s retention period and
+survives collector restarts and exact event retries. Set
+`WHYFLAGGED_MONITOR_USERNAME` to a named reviewer account for staging. The
+default sign-in name is `monitor`, and a shared account is attributed to that
+account name.
 
 Private mode is intended for the machine running the collector. The public
 WhyFlagged demo uses sample data. When using an existing collector, stop its

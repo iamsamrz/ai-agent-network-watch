@@ -191,6 +191,30 @@ function collectorRow(event) {
   detail.textContent = `${event.received_at} · ${event.app} · Request ${event.request_id} · ${event.kind}: ${event.target} · App outcome: ${event.outcome}`;
   row.append(title, detail);
   if (event.finding) {
+    if (event.acknowledged_at) {
+      const acknowledgement = document.createElement("span");
+      acknowledgement.textContent = `Acknowledged by ${event.acknowledged_by} at ${event.acknowledged_at}`;
+      row.append(acknowledgement);
+    } else if (event.acknowledged_at === null) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Acknowledge incident";
+      const feedback = document.createElement("span");
+      feedback.setAttribute("role", "status");
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const response = await fetch(`/api/collector/incidents/${event.id}/acknowledge`, { method: "POST" });
+          if (!response.ok) throw new Error("Acknowledgement unavailable");
+          Object.assign(event, await response.json());
+          renderCollector();
+        } catch {
+          feedback.textContent = "Could not acknowledge. Try again.";
+          button.disabled = false;
+        }
+      });
+      row.append(button, feedback);
+    }
     for (const [extension, label] of [["md", "Markdown"], ["json", "JSON"]]) {
       const link = document.createElement("a");
       link.href = `/api/collector/incidents/${event.id}.${extension}`;
