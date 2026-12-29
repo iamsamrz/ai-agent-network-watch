@@ -276,9 +276,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 "example": json.loads((SAMPLES / "proposed-policy.json").read_text(encoding="utf-8")),
             })
             return
-        if self.path == "/api/collector/timeline":
-            private = getattr(self.server, "dashboard_authorization", None) is not None
-            data = {"enabled": collector is not None, "events": collector.timeline(private=private) if collector else []}
+        private = getattr(self.server, "dashboard_authorization", None) is not None
+        focused = re.fullmatch(r"/api/collector/incidents/([1-9][0-9]{0,17})", self.path)
+        if self.path == "/api/collector/timeline" or focused:
+            if focused and (not private or collector is None):
+                self.send_error(404)
+                return
+            incident_id = int(focused[1]) if focused else None
+            events = collector.timeline(private=private, incident_id=incident_id) if collector else []
+            data = {"enabled": collector is not None, "events": events}
             if private:
                 data["private"] = True
                 reminders = getattr(self.server, "reminders", None)
@@ -298,8 +304,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
                          f"collector-incident-{export[1]}.{export[2]}")
             return
         filename = None
-        if self.path in STATIC:
-            resource, content_type = STATIC[self.path]
+        incident_page = re.fullmatch(r"/incidents/[1-9][0-9]{0,17}", self.path)
+        if self.path in STATIC or (incident_page and private and collector):
+            resource, content_type = STATIC["/" if incident_page else self.path]
             payload = (ROOT / resource).read_bytes()
         elif self.path in REPLAYS:
             content_type = "application/json; charset=utf-8"
