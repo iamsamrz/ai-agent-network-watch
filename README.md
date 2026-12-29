@@ -184,7 +184,8 @@ python -m examples.staging_otel
 
 The [verified OpenTelemetry log on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52481362685/job/162356471881#step:8:1)
 shows exactly one incident for `inventory.export`, including why it was flagged
-and what to check next.
+and what to check next. Read the [public incident report](docs/otel-staging-incident.md)
+without signing in.
 
 The sample starts an isolated loopback collector. An OpenTelemetry SDK exporter
 forwards the tool name, reported outcome, and trace ID through the authenticated
