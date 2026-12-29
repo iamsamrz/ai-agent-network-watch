@@ -118,6 +118,10 @@ jobs:
       - run: python -m playwright install chromium
       - run: python tests/check_collector_compose.py
       - run: python tests/check_queued_collector_compose.py
+      - name: Verify OpenTelemetry staging incidents
+        run: |
+          python -m pip install opentelemetry-sdk==1.39.1
+          python -m examples.staging_otel
 
   alert-recovery:
     name: Alertmanager stale alert and recovery

@@ -72,6 +72,21 @@ class CollectorTests(unittest.TestCase):
         self.assertIn(b"unexpected.invalid", before[0][1])
         self.assertEqual(self.request("/api/collector/incidents/1.json")[0], 404)
 
+    def test_outside_tool_explains_incident_in_both_exports(self):
+        status, body = self.post(dict(self.event, target="inventory.export", outcome="blocked"))
+        self.assertEqual(status, 201)
+        export = "/api/collector/incidents/" + str(json.loads(body)["id"])
+        status, payload = self.request(export + ".json")
+        self.assertEqual(status, 200)
+        report = json.loads(payload)
+        self.assertEqual(report["incident"]["finding"], "TOOL_OUTSIDE_POLICY")
+        self.assertIn("inventory.export is outside the tool allowlist", report["reason"])
+        self.assertIn("Ask the app owner", report["next_step"])
+        status, markdown = self.request(export + ".md")
+        self.assertEqual(status, 200)
+        for key in ("reason", "next_step"):
+            self.assertIn(report[key].encode(), markdown)
+
     def test_private_monitor_requires_sign_in_without_breaking_ingestion(self):
         self.server.dashboard_authorization = b"Basic dGVzdDp0ZXN0"
         event = dict(self.event, kind="egress", target="export.example", outcome="blocked")
