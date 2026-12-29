@@ -32,6 +32,67 @@ class DashboardTests(unittest.TestCase):
                     (dashboard.SAMPLES / name).read_bytes(), (examples / name).read_bytes()
                 )
 
+    def test_download_names_are_specific_and_cannot_split_headers(self):
+        incident = {"id": 7}
+        collector = type("StubCollector", (), {
+            "incident": lambda self, number: incident if number == 7 else None,
+        })()
+        with ThreadingHTTPServer(("127.0.0.1", 0), dashboard.DashboardHandler) as server, \
+                patch.object(dashboard, "markdown", return_value="report"):
+            server.collector = collector
+            server.language_reports = {"shell": "report"}
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+
+            def get(path):
+                connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                try:
+                    connection.request("GET", path)
+                    response = connection.getresponse()
+                    response.read()
+                    return response.status, response.headers
+                finally:
+                    connection.close()
+
+            try:
+                for path, name in [
+                    ("/api/healthy.md", "healthy-replay.md"),
+                    ("/api/red-team.md", "red-team-replay.md"),
+                    ("/api/language/shell.md", "shell-example.md"),
+                    ("/api/collector/incidents/7.json", "collector-incident-7.json"),
+                    ("/api/collector/incidents/7.md", "collector-incident-7.md"),
+                ]:
+                    with self.subTest(path=path):
+                        status, headers = get(path)
+                        self.assertEqual(status, 200)
+                        self.assertEqual(
+                            headers.get_all("Content-Disposition"), [f'attachment; filename="{name}"']
+                        )
+                for path in [
+                    "/api/language/shell%0d%0aX-Injected:%20yes.md",
+                    "/api/collector/incidents/7%0d%0aX-Injected:%20yes.json",
+                ]:
+                    with self.subTest(path=path):
+                        status, headers = get(path)
+                        self.assertEqual(status, 404)
+                        self.assertNotIn("X-Injected", headers)
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+
+        captured = []
+        handler = type("CapturingHandler", (), {
+            "send_response": lambda self, status: None,
+            "send_header": lambda self, name, value: captured.append((name, value)),
+            "end_headers": lambda self: None,
+            "wfile": io.BytesIO(),
+        })()
+        dashboard.DashboardHandler.respond(
+            handler, b"{}", "application/json", 'x"\r\nX-Injected: yes.json'
+        )
+        disposition = dict(captured)["Content-Disposition"]
+        self.assertEqual(disposition, 'attachment; filename="x___X-Injected__yes.json"')
+
     def test_http_assets_and_replay_reports(self):
         with ThreadingHTTPServer(("127.0.0.1", 0), dashboard.DashboardHandler) as server:
             thread = Thread(target=server.serve_forever, daemon=True)
