@@ -25,6 +25,8 @@ ROOT = Path(__file__).resolve().parent
 SAMPLES = ROOT / "samples"
 REPLAY_TIME = timestamp("2026-01-01T12:00:10Z")
 REPLAYS = {"/api/healthy": "healthy", "/api/red-team": "red-team-replay"}
+# Look up download names so request text never reaches a response header.
+LANGUAGE_DOWNLOADS = {name: f"{name}-example.md" for name in PROGRAMS}
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
@@ -293,7 +295,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.json_response(data)
             return
         if export and collector:
-            report = collector.incident(int(export[1]))
+            incident_id = int(export[1])
+            report = collector.incident(incident_id)
             if report is None:
                 self.send_error(404)
                 return
@@ -301,7 +304,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             data = markdown(report) if is_markdown else json.dumps(report, indent=2) + "\n"
             content_type = "text/markdown" if is_markdown else "application/json"
             self.respond(data.encode(), f"{content_type}; charset=utf-8",
-                         f"collector-incident-{export[1]}.{export[2]}")
+                         f"collector-incident-{incident_id}.{'md' if is_markdown else 'json'}")
             return
         filename = None
         incident_page = re.fullmatch(r"/incidents/[1-9][0-9]{0,17}", self.path)
@@ -328,7 +331,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if report is None:
                 self.send_error(404)
                 return
-            filename = f"{name}-example.md"
+            filename = LANGUAGE_DOWNLOADS[name]
             content_type = "text/markdown; charset=utf-8"
             payload = report.encode()
         else:
