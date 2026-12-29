@@ -1,0 +1,25 @@
+# WhyFlagged for iPhone
+
+This SwiftUI prototype runs a fictional security demo offline on iOS 17 or later.
+
+- **Monitor** runs the sample assistant and shows which actions passed or were flagged.
+- **Timeline** shows the advisory and blocked request together, with their relationship marked unconfirmed.
+- **Policy Lab** lets you approve the sample website and rerun the scenario.
+
+Open `WhyFlagged.xcodeproj` in Xcode 15 or later, select an iPhone simulator,
+and run the **WhyFlagged** target. To run on a connected iPhone, select your
+development team in the target’s Signing & Capabilities settings. The demo
+uses bundled sample data and makes no calls to a collector.
+
+## Physical iPhone verification
+
+Verified on an iPhone 18 Pro Max running iOS 27.2.1 with a development build.
+
+- With `export.example` unapproved, Monitor showed the stock lookup as
+  **Passed** and the website request as **Flagged**. Timeline showed the
+  blocked request and marked its relationship to the sample dependency
+  advisory as **unconfirmed**. Observed through iPhone Mirroring.
+- After approving `export.example` in Policy Lab and tapping **Run with this
+  policy**, both actions showed **Passed** and Timeline displayed
+  **“No incident. Both actions passed.”** Confirmed by Samar directly on
+  the iPhone.
