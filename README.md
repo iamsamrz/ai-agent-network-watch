@@ -172,6 +172,25 @@ tracks alert opens and clears. The collector view shows the latest 100
 events and the local database retains earlier events until they expire. Dashboard and report
 reads are local, and the Compose port is published on loopback.
 
+### Agent Action Monitor
+
+[Replay a staging tool incident](https://www.samzemeer.com/agent-network-watch/#agent-action-monitor)
+or run the staging sample from a source checkout:
+
+```sh
+python -m pip install opentelemetry-sdk==1.39.1
+python -m examples.staging_otel
+```
+
+The sample starts an isolated loopback collector. An OpenTelemetry SDK exporter
+forwards the tool name, reported outcome, and trace ID through the authenticated
+audit adapter. The collector records two actions on the same trace. It finds
+`inventory.read` within policy and opens one incident for `inventory.export`,
+which the sample app reports as blocked. The incident explains which allowlist
+rule was violated and what to check with the app owner. Tool arguments stay
+outside the audit queue and collector. The sample uses SDK spans and a dedicated
+exporter for this metadata. The collector keeps its existing audit protocol.
+
 ### Queue audit events from Python
 
 `HTTPAuditAdapter` records audit metadata to a local SQLite queue before

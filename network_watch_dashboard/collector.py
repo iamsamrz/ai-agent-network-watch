@@ -311,7 +311,13 @@ class Collector:
                 "SELECT * FROM collected_event WHERE app = ? AND request_id = ? ORDER BY id",
                 (incident["app"], incident["request_id"]),
             )
-            return {"incident": dict(incident), "timeline": [dict(row) for row in rows]}
+            report = {"incident": dict(incident), "timeline": [dict(row) for row in rows]}
+            if incident["finding"] == "TOOL_OUTSIDE_POLICY":
+                report.update(
+                    reason=f'{incident["target"]} is outside the tool allowlist for {incident["app"]}.',
+                    next_step="Ask the app owner whether this tool is needed. Keep it outside the allowlist until it is reviewed and approved.",
+                )
+            return report
 
 
 def markdown(report):
@@ -322,6 +328,11 @@ def markdown(report):
         "| Received (UTC) | App | Request | Kind | Target | Outcome | Finding |",
         "|---|---|---|---|---|---|---|",
     ]
+    if "reason" in report:
+        lines[4:4] = [
+            f'**Why flagged:** {escape(report["reason"])}', "",
+            f'**What to check next:** {report["next_step"]}', "",
+        ]
     fields = ("received_at", "app", "request_id", "kind", "target", "outcome", "finding")
     lines.extend("| " + " | ".join(
         "`" + escape(str(row[key] or "—")) + "`" for key in fields
