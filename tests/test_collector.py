@@ -171,6 +171,45 @@ class CollectorTests(unittest.TestCase):
         self.assertIsNone(rows["fresh-attempt"]["resolved_at"])
         self.assertNotIn("resolution_reason", self.server.collector.timeline()[0])
 
+    def test_recurrence_links_only_new_matching_alerts_after_resolution(self):
+        original = dict(self.event, target="inventory.export", outcome="blocked")
+        self.assertEqual(self.post(original)[0], 201)
+        self.assertEqual(self.post(dict(original, event_id="verification"))[0], 201)
+        collector = self.server.collector
+        collector.acknowledge(1, "staging-reviewer")
+        resolved = collector.resolve(1, "staging-reviewer", "Lookup access only.", 2)
+        self.assertEqual(self.post(original)[0], 200)
+        self.assertEqual(collector.timeline(private=True)[-1]["recurrence_count"], 0)
+
+        fresh = dict(original, event_id="fresh-export")
+        self.assertEqual(self.post(fresh)[0], 201)
+        self.assertEqual(self.post(fresh)[0], 200)
+        self.assertEqual(self.post(dict(original, event_id="different-tool", target="inventory.delete"))[0], 201)
+        other_app = dict(original, event_id="different-app", app="change-review-app")
+        self.assertEqual(self.post(other_app, Authorization=f"Bearer {TOKENS['change-review-app']}")[0], 201)
+        self.assertEqual(self.post(dict(original, event_id="late-history", sent_at="2026-01-01T00:00:00Z"))[0], 201)
+
+        reopened = Collector(self.database, self.policy, TOKENS)
+        rows = {row["event_id"]: row for row in reopened.timeline(private=True)}
+        self.assertEqual(rows["e1"]["recurrence_count"], 1)
+        recurring = rows["fresh-export"]
+        self.assertEqual(recurring["prior_incident_id"], 1)
+        self.assertEqual(recurring["prior_resolution_reason"], resolved["resolution_reason"])
+        self.assertEqual(recurring["prior_evidence_id"], 2)
+        self.assertIsNone(recurring["resolved_at"])
+        for event_id in ("verification", "different-tool", "different-app", "late-history"):
+            with self.subTest(event_id=event_id):
+                self.assertIsNone(rows[event_id]["prior_incident_id"])
+        self.assertNotIn("prior_incident_id", reopened.timeline()[0])
+
+        reopened.acknowledge(3, "staging-reviewer")
+        self.assertEqual(self.post(dict(original, event_id="second-verification"))[0], 201)
+        reopened.resolve(3, "staging-reviewer", "Latest review.", 7)
+        self.assertEqual(self.post(dict(original, event_id="next-export"))[0], 201)
+        latest = reopened.timeline(private=True)[0]
+        self.assertEqual(latest["prior_incident_id"], 3)
+        self.assertEqual(latest["prior_resolution_reason"], "Latest review.")
+
     def test_private_monitor_requires_sign_in_without_breaking_ingestion(self):
         self.server.dashboard_authorization = b"Basic dGVzdDp0ZXN0"
         event = dict(self.event, kind="egress", target="export.example", outcome="blocked")

@@ -577,6 +577,13 @@ finding. The private monitor records the first resolution, reviewer, UTC time,
 and a link to the evidence. A retry using the original event ID leaves the
 resolution intact. A new event ID can create a separate open alert.
 
+When a fresh alert matches an earlier resolution for the same app, action
+kind, target, and finding, the private monitor shows **This happened again**
+with the prior decision and its evidence. It links to the latest matching
+resolution before the event time, using server receipt time when no event
+time is supplied. Exact retries add no recurrence, alerts for different
+apps or tools stay separate, and the new incident stays open for review.
+
 Private mode is intended for the machine running the collector. The public
 WhyFlagged demo uses sample data. When using an existing collector, stop its
 previous dashboard process before starting private mode with the same database.
