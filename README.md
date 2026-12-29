@@ -10,6 +10,10 @@
 
 Monitor tool use, network destinations, guardrail decisions, and telemetry health for AI applications. The fictional red-team replay is a set of audit records. The blue-team monitor compares them with a per-application policy and emits JSON alerts. It never sends network traffic or executes a recorded tool call.
 
+## iPhone app
+
+[WhyFlagged for iPhone and Xcode setup](ios/README.md) includes instructions for running the SwiftUI app and results from both demo scenarios on a physical iPhone.
+
 ## iPhone Safari verification
 
 [Monitor](https://www.samzemeer.com/agent-network-watch/#incident-monitor) · [Timeline](https://www.samzemeer.com/agent-network-watch/#defense-preview) · [Policy Lab](https://www.samzemeer.com/agent-network-watch/#policy-lab)
