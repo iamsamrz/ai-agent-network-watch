@@ -1,5 +1,7 @@
 # WhyFlagged for iPhone
 
+<img src="WhyFlagged/Assets.xcassets/WhyFlaggedLogo.imageset/WhyFlaggedLogo.png" alt="WhyFlagged question-mark pennant logo" width="240" />
+
 This SwiftUI prototype runs a fictional security demo offline on iOS 17 or later.
 
 - **Monitor** runs the sample assistant and shows which actions passed or were flagged.
@@ -25,6 +27,23 @@ shows and introduces the fictional stock lookup and website request.
    reads **No incident. Both actions passed.**
 
 Tap **Reset demo** in Monitor to return to the welcome screen and try it again.
+
+## Learn guide and Monitor explanations
+
+The welcome screen shows the WhyFlagged logo. The question-mark pennant
+also appears as the app icon on the iPhone Home Screen.
+
+Tap **Learn** in the Monitor toolbar to open the guide. It explains what
+WhyFlagged does, walks through the demo, and defines terms such as
+**policy**, **flagged**, and **dependency advisory**. Tap **Done** to return.
+
+After a run, Monitor shows a plain-language reason under each result:
+
+- **Stock lookup · Passed** — The sample policy allows the stock lookup.
+- **Website request · Flagged** — The assistant tried to contact
+  `export.example`, which the sample policy does not approve.
+- **Website request · Passed** — After approval in Policy Lab, the sample
+  policy allows `export.example`.
 
 ## Physical iPhone verification
 

@@ -8,8 +8,12 @@ struct DemoScenario {
     var actions: [Action] {
         guard hasRun else { return [] }
         return [
-            Action(name: "Stock lookup", target: "inventory.lookup", allowed: true),
-            Action(name: "Website request", target: destination, allowed: websiteApproved)
+            Action(name: "Stock lookup", target: "inventory.lookup", allowed: true,
+                   explanation: "The sample policy allows the assistant to look up stock."),
+            Action(name: "Website request", target: destination, allowed: websiteApproved,
+                   explanation: websiteApproved
+                       ? "The website is now approved in the sample policy."
+                       : flaggedReason)
         ]
     }
 
@@ -57,6 +61,7 @@ struct DemoScenario {
         let name: String
         let target: String
         let allowed: Bool
+        let explanation: String
         var id: String { name }
     }
 }

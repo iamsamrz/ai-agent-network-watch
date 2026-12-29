@@ -12,6 +12,7 @@ struct WhyFlaggedApp: App {
 struct WhyFlaggedConsole: View {
     @State private var scenario = DemoScenario()
     @State private var tab = ConsoleTab.monitor
+    @State private var showsGuide = false
 
     private enum ConsoleTab {
         case monitor, timeline, policy
@@ -22,6 +23,13 @@ struct WhyFlaggedConsole: View {
             NavigationStack {
                 monitor
                     .navigationTitle("WhyFlagged")
+                    .toolbar {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Learn", systemImage: "book") {
+                                showsGuide = true
+                            }
+                        }
+                    }
             }
             .tabItem { Label("Monitor", systemImage: "waveform.path.ecg") }
             .tag(ConsoleTab.monitor)
@@ -42,6 +50,51 @@ struct WhyFlaggedConsole: View {
         }
         .tint(Color(red: 0.48, green: 0.94, blue: 0.88))
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showsGuide) {
+            NavigationStack {
+                learnGuide
+                    .navigationTitle("WhyFlagged guide")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showsGuide = false }
+                        }
+                    }
+            }
+        }
+    }
+
+    private var learnGuide: some View {
+        List {
+            Section("What problem does this solve?") {
+                Text("An AI assistant can do more than answer questions. It can look up information or contact an outside service. WhyFlagged helps a team review those actions and understand which rules apply.")
+            }
+            Section("Try this in the demo") {
+                guideStep("1", "Ask the assistant to run",
+                          "Monitor shows a permitted stock lookup and a request to an outside website.")
+                guideStep("2", "Read the incident",
+                          "Timeline shows the blocked request, a sample software warning, and what you can check next.")
+                guideStep("3", "Change one rule",
+                          "In Policy Lab, approve the sample website and rerun. Compare the new result with your first run.")
+            }
+            Section("Terms you’ll see") {
+                term("Policy", "A set of rules for what the assistant is allowed to do.")
+                term("Flagged", "An action needs review because it broke a rule in this demo.")
+                term("Dependency advisory", "A warning about software the app uses. Check which version is installed to see whether the warning applies.")
+                term("Relationship unconfirmed", "Two events concern the same app. More evidence is needed to tell whether one caused the other.")
+            }
+            Section("Where the data comes from") {
+                Text("The demo uses fictional events stored in the app. Changing the sample policy only affects your next demo run. It does not contact the website or change a real security policy.")
+            }
+        }
+    }
+
+    private func term(_ title: String, _ definition: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.headline)
+            Text(definition).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
     }
 
     private var monitor: some View {
@@ -49,9 +102,14 @@ struct WhyFlaggedConsole: View {
             if !scenario.hasRun {
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("Interactive demo", systemImage: "shield.lefthalf.filled")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.mint)
+                        Image("WhyFlaggedLogo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: 185)
+                            .padding(10)
+                            .background(Color(red: 0.66, green: 0.94, blue: 0.87),
+                                        in: RoundedRectangle(cornerRadius: 10))
+                            .accessibilityHidden(true)
                         Text("What did the AI just do?")
                             .font(.title2.bold())
                             .accessibilityAddTraits(.isHeader)
@@ -125,6 +183,9 @@ struct WhyFlaggedConsole: View {
                     Label(action.allowed ? "Passed" : "Flagged",
                           systemImage: action.allowed ? "checkmark.circle" : "exclamationmark.triangle")
                         .foregroundStyle(action.allowed ? Color.mint : Color.orange)
+                    Text(action.explanation)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
             }
