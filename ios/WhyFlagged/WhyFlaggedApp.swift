@@ -10,10 +10,12 @@ struct WhyFlaggedApp: App {
 }
 
 struct WhyFlaggedConsole: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scenario = DemoScenario()
     @State private var tab = ConsoleTab.monitor
     @State private var showsGuide = false
+    @State private var showsComparison = false
 
     private enum ConsoleTab {
         case monitor, timeline, policy
@@ -62,6 +64,79 @@ struct WhyFlaggedConsole: View {
                     }
             }
         }
+        .sheet(isPresented: $showsComparison) {
+            NavigationStack {
+                comparison
+                    .navigationTitle("Compare outcomes")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showsComparison = false }
+                        }
+                    }
+            }
+        }
+    }
+
+    private var comparison: some View {
+        List {
+            Section {
+                Text("Same assistant, same two actions. Only the website approval changes.")
+            }
+            Section("Sample results") {
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 12) { comparisonCards }
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .top, spacing: 12) { comparisonCards }
+                            VStack(alignment: .leading, spacing: 12) { comparisonCards }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Section("What changes?") {
+                Text("The stock lookup passes in both cases. The website request is flagged when unapproved, and passes when the sample policy allows it.")
+                Button("Try it in Policy Lab", systemImage: "checkmark.shield") {
+                    showsComparison = false
+                    tab = .policy
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var comparisonCards: some View {
+        comparisonCard("Unapproved", websiteApproved: false)
+        comparisonCard("Approved", websiteApproved: true)
+    }
+
+    private func comparisonCard(_ title: String, websiteApproved: Bool) -> some View {
+        var sample = DemoScenario()
+        sample.configure(websiteApproved: websiteApproved)
+        sample.run()
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(sample.actions) { action in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(action.name)
+                        .font(.subheadline)
+                    Label(action.allowed ? "Passed" : "Flagged",
+                          systemImage: action.allowed ? "checkmark.circle" : "exclamationmark.triangle")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(action.allowed ? Color.mint : Color.orange)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Text(sample.hasIncident ? "Incident in Timeline" : "No incident")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? nil : 135,
+               maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var learnGuide: some View {
@@ -156,6 +231,9 @@ struct WhyFlaggedConsole: View {
                         Button("Review flagged request", systemImage: "arrow.right.circle.fill") {
                             tab = .timeline
                         }
+                    }
+                    Button("Compare outcomes", systemImage: "rectangle.split.2x1") {
+                        showsComparison = true
                     }
                     Button("Reset demo", systemImage: "arrow.counterclockwise") {
                         scenario.reset()
@@ -307,6 +385,9 @@ struct WhyFlaggedConsole: View {
                 ))
                 Text("This switch only changes the fictional demo.")
                     .foregroundStyle(.secondary)
+                Button("Compare outcomes", systemImage: "rectangle.split.2x1") {
+                    showsComparison = true
+                }
                 Button("Run with this policy") {
                     runDemo()
                     tab = .monitor
