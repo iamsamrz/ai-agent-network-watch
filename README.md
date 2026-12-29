@@ -591,3 +591,18 @@ apps or tools stay separate, and the new incident stays open for review.
 Private mode is intended for the machine running the collector. The public
 WhyFlagged demo uses sample data. When using an existing collector, stop its
 previous dashboard process before starting private mode with the same database.
+
+#### Staging reminder for recurring exports
+
+Run the private monitor with a fixed port and set
+`WHYFLAGGED_REMINDER_WEBHOOK_PORT` and `WHYFLAGGED_REMINDER_WEBHOOK_TOKEN`
+(a separate 32–256 character bearer token). WhyFlagged posts to `/incidents`
+on the configured loopback receiver. After five minutes from collector receipt,
+an unacknowledged recurring `inventory.export` alert becomes eligible for one
+reminder. Acknowledgement before delivery cancels it. The reminder includes the
+configured reviewer account, prior decision, and private report and evidence links.
+
+Restart with the same database to keep the original deadline and delivery
+receipt. The receiver must persist and deduplicate the supplied
+`Idempotency-Key` before acknowledging delivery so a lost HTTP response
+cannot create a second notification.
