@@ -70,6 +70,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if acknowledgement:
             self.acknowledge_incident(int(acknowledgement[1]))
             return
+        resolution = re.fullmatch(r"/api/collector/incidents/([1-9][0-9]{0,17})/resolve", self.path)
+        if resolution:
+            self.resolve_incident(int(resolution[1]))
+            return
         if path == "/api/collector/policy-lab":
             self.compare_policy(query)
             return
@@ -123,6 +127,46 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         self.json_response(acknowledgement)
+
+    def resolve_incident(self, incident_id):
+        collector = getattr(self.server, "collector", None)
+        username = getattr(self.server, "dashboard_username", None)
+        if collector is None or not getattr(self.server, "dashboard_authorization", None) or not username:
+            self.send_error(404)
+            return
+        if self.headers.get("Origin") != f"http://{self.local_host}":
+            self.send_error(403, "Resolve from the private Incident Monitor")
+            return
+        length = self.headers.get("Content-Length", "")
+        if (not re.fullmatch(r"[1-9][0-9]{0,3}", length) or int(length) > 4096
+                or self.headers.get("Transfer-Encoding")
+                or self.headers.get_content_type() != "application/json"):
+            self.json_response({"error": "Expected a JSON resolution up to 4096 bytes."}, 400)
+            return
+        self.connection.settimeout(5)
+        try:
+            data = json.loads(self.rfile.read(int(length)))
+            if not isinstance(data, dict) or data.keys() != {"reason", "evidence_id"}:
+                raise ValueError
+            reason, evidence_id = data["reason"], data["evidence_id"]
+            if (not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500
+                    or type(evidence_id) is not int or not 0 < evidence_id < 10**18):
+                raise ValueError
+        except (ValueError, TimeoutError):
+            self.json_response({"error": "Provide a resolution reason and a valid evidence event ID."}, 400)
+            return
+        try:
+            result = collector.resolve(incident_id, username, reason.strip(), evidence_id)
+        except ValueError as error:
+            self.json_response({"error": str(error)}, 422)
+            return
+        except sqlite3.Error:
+            self.send_error(503, "Collector storage unavailable")
+            return
+        if result is None:
+            self.send_error(404)
+            return
+        self.json_response(result)
 
     def collect_event(self):
         collector = getattr(self.server, "collector", None)
