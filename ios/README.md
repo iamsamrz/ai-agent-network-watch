@@ -23,3 +23,10 @@ Verified on an iPhone 18 Pro Max running iOS 27.2.1 with a development build.
   policy**, both actions showed **Passed** and Timeline displayed
   **“No incident. Both actions passed.”** Confirmed by Samar directly on
   the iPhone.
+
+## Reading this guide in Safari
+
+On the iPhone 18 Pro Max, the **WhyFlagged for iPhone and Xcode setup** link
+in the [main README](../README.md#iphone-app) opened this guide in Safari.
+The Xcode setup instructions and both on-device demo results were readable
+without zooming or scrolling sideways.
