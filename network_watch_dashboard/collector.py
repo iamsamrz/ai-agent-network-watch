@@ -287,7 +287,7 @@ class Collector:
                         evidence["id"], evidence["received_at"]))
             return dict(db.execute("SELECT * FROM incident_resolution WHERE incident_id = ?", (incident_id,)).fetchone())
 
-    def timeline(self, *, private=False):
+    def timeline(self, *, private=False, incident_id=None):
         query = "SELECT * FROM collected_event ORDER BY id DESC LIMIT 100"
         if private:
             query = """SELECT e.*, a.acknowledged_by, a.acknowledged_at,
@@ -300,9 +300,14 @@ class Collector:
                 LEFT JOIN incident_resolution r ON r.incident_id = e.id
                 LEFT JOIN incident_recurrence c ON c.incident_id = e.id
                 LEFT JOIN incident_resolution p ON p.incident_id = c.prior_id
-                ORDER BY e.id DESC LIMIT 100"""
+                """
+            if incident_id is not None:
+                query += " WHERE e.id = ? AND e.finding IS NOT NULL"
+            else:
+                query += " ORDER BY e.id DESC LIMIT 100"
+        params = (incident_id,) if private and incident_id is not None else ()
         with closing(self.connect()) as db:
-            return [dict(row) for row in db.execute(query)]
+            return [dict(row) for row in db.execute(query, params)]
 
     def incident_findings(self, app, start, end):
         with closing(self.connect()) as db:

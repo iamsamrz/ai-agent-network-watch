@@ -303,6 +303,7 @@ function collectorRow(event) {
 }
 
 let collectorEvents = [];
+const focusedIncident = location.pathname.match(/^\/incidents\/([1-9][0-9]{0,17})$/)?.[1];
 
 function renderCollector() {
   const app = byId("collector-app-filter").value;
@@ -317,7 +318,9 @@ function renderCollector() {
     list.dataset.rows = rows;
   }
   byId("collector-count").textContent = `${visible.length} of ${collectorEvents.length} events shown`;
-  byId("collector-status").textContent = visible.length
+  byId("collector-status").textContent = focusedIncident
+    ? (visible.length ? "Showing the linked incident." : "This incident is unavailable or outside retention.")
+    : visible.length
     ? "Showing up to 100 recent events. Incident exports include all recorded events for the same app and request."
     : collectorEvents.length ? "No events match these filters." : "Waiting for audit events.";
 }
@@ -327,17 +330,32 @@ byId("collector-alerts-only").addEventListener("change", renderCollector);
 
 async function updateCollector() {
   try {
-    const response = await fetch("/api/collector/timeline");
+    const response = await fetch(focusedIncident
+      ? `/api/collector/incidents/${focusedIncident}` : "/api/collector/timeline");
     if (!response.ok) throw new Error("Collector unavailable");
     const { enabled, events, private: privateMonitor } = await response.json();
     if (!enabled) return;
-    byId("collector").hidden = false;
+    const panel = byId("collector");
+    const firstDisplay = panel.hidden;
+    panel.hidden = false;
     byId("collector-nav").hidden = false;
     byId("mode-label").textContent = "COLLECTOR CONNECTED";
-    if (privateMonitor && byId("collector-title").textContent !== "Private Incident Monitor") {
+    if (privateMonitor && firstDisplay) {
       byId("collector-title").textContent = "Private Incident Monitor";
       byId("collector-nav").textContent = "Incident Monitor";
       byId("collector-alerts-only").checked = true;
+    }
+    if (focusedIncident && firstDisplay) {
+      const title = byId("collector-title");
+      title.textContent = `Incident #${focusedIncident}`;
+      title.tabIndex = -1;
+      panel.querySelector(".collector-filters").hidden = true;
+      panel.querySelector(".collector-overview").hidden = true;
+      const back = document.createElement("a");
+      back.href = "/#collector";
+      back.textContent = "Back to Incident Monitor";
+      title.after(back);
+      title.focus();
     }
     collectorEvents = events;
     byId("collector-connection").textContent = "Connected";

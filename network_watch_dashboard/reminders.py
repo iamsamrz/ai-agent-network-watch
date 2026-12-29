@@ -121,6 +121,7 @@ class RecurrenceReminders:
             "prior_incident_id": row["prior_id"],
             "prior_decision": row["resolution_reason"],
             "evidence_url": f'{self.monitor_url}/api/collector/incidents/{row["evidence_id"]}.json',
+            "incident_url": f'{self.monitor_url}/incidents/{row["id"]}#collector',
             "report_url": f'{self.monitor_url}/api/collector/incidents/{row["id"]}.json',
         }
         try:

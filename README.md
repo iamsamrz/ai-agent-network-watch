@@ -605,6 +605,9 @@ on the configured loopback receiver. After five minutes from collector receipt,
 an unacknowledged recurring `inventory.export` alert becomes eligible for one
 reminder. Acknowledgement before delivery cancels it. The reminder includes the
 configured reviewer account, prior decision, and private report and evidence links.
+Open the reminder’s `incident_url` on the collector host and sign in to review
+and acknowledge the exact alert, even after it leaves the recent timeline.
+Acknowledging it leaves the prior resolution and any Delivered reminder intact.
 
 Restart with the same database to keep the original deadline and delivery
 receipt. The receiver must persist and deduplicate the supplied

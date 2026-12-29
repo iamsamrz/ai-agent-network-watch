@@ -42,19 +42,26 @@ class ReminderTests(unittest.TestCase):
                 deadline = datetime.fromisoformat(incident["received_at"]) + timedelta(minutes=5)
                 url = "http://127.0.0.1:8765"
                 reminders = RecurrenceReminders(collector, receiver.server_port, token, url, "reviewer")
-                def history():
+                def request(path, *, signed_in=True, post=False, private=True):
                     with HTTPServer(("127.0.0.1", 0), DashboardHandler) as dashboard:
                         dashboard.collector = collector
                         dashboard.reminders = reminders
-                        dashboard.dashboard_authorization = b"Basic dGVzdDp0ZXN0"
+                        dashboard.dashboard_username = "reviewer"
+                        dashboard.dashboard_authorization = b"Basic dGVzdDp0ZXN0" if private else None
+                        headers = {"Authorization": "Basic dGVzdDp0ZXN0"} if signed_in else {}
+                        if post:
+                            headers["Origin"] = f"http://127.0.0.1:{dashboard.server_port}"
                         with closing(HTTPConnection("127.0.0.1", dashboard.server_port, timeout=2)) as client:
-                            client.request("GET", "/api/collector/timeline",
-                                           headers={"Authorization": "Basic dGVzdDp0ZXN0"})
+                            client.request("POST" if post else "GET", path, headers=headers)
                             dashboard.handle_request()
                             response = client.getresponse()
-                            self.assertEqual(response.status, 200)
-                            return {event["event_id"]: event.get("reminder")
-                                    for event in json.load(response)["events"]}
+                            return response.status, response.read()
+
+                def history():
+                    status, body = request("/api/collector/timeline")
+                    self.assertEqual(status, 200)
+                    return {event["event_id"]: event.get("reminder")
+                            for event in json.loads(body)["events"]}
 
                 self.assertFalse(collector.record(pending)[1])
                 reminders.flush(deadline - timedelta(microseconds=1))
@@ -80,6 +87,7 @@ class ReminderTests(unittest.TestCase):
                 (notification,) = receiver.notifications.values()
                 self.assertEqual(notification["tool"], "inventory.export")
                 self.assertEqual(notification["reviewer"], "reviewer")
+                self.assertEqual(notification["incident_url"], url + "/incidents/3#collector")
                 self.assertEqual(notification["report_url"], url + "/api/collector/incidents/3.json")
                 self.assertEqual(notification["evidence_url"], url + "/api/collector/incidents/2.json")
                 self.assertEqual(notification["prior_decision"], "Keep export outside the allowlist.")
@@ -106,6 +114,27 @@ class ReminderTests(unittest.TestCase):
                     self.assertEqual([row[0] for row in db.execute(
                         "SELECT incident_id FROM recurrence_reminder_delivery"
                     )], [incident["id"]])
+                for index in range(101):
+                    collector.record(dict(base, event_id=f"later-{index}", target="inventory.read"))
+                self.assertNotIn("pending", history())
+                page_path = "/incidents/3"
+                api_path = "/api/collector/incidents/3"
+                for path in (page_path, api_path):
+                    self.assertEqual(request(path, signed_in=False)[0], 401)
+                    self.assertEqual(request(path, private=False)[0], 404)
+                self.assertIn(b"Collector timeline", request(page_path)[1])
+                (alert,) = json.loads(request(api_path)[1])["events"]
+                self.assertEqual(alert["id"], 3)
+                self.assertEqual(alert["prior_incident_id"], 1)
+                self.assertEqual(alert["prior_evidence_id"], 2)
+                self.assertEqual(alert["reminder"]["state"], "Delivered")
+                self.assertIsNone(alert["acknowledged_at"])
+                self.assertEqual(request(api_path + "/acknowledge", post=True)[0], 200)
+                (updated,) = json.loads(request(api_path)[1])["events"]
+                self.assertEqual(updated["acknowledged_by"], "reviewer")
+                self.assertEqual(updated["reminder"], alert["reminder"])
+                (original,) = json.loads(request("/api/collector/incidents/1")[1])["events"]
+                self.assertIsNotNone(original["resolved_at"])
             finally:
                 receiver.shutdown()
                 worker.join()
