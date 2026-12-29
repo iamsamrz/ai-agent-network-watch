@@ -629,3 +629,21 @@ delivery was attempted. **Cancelled** means acknowledgement stopped further
 attempts. **Retrying** means an attempt received no successful response.
 **Delivered** means the receiver acknowledged delivery. Earlier deliveries
 recorded before reminder history was added may have no recorded attempt time.
+
+#### Slack staging pilot
+
+On the collector host, configure a channel-scoped Slack incoming webhook as
+`WHYFLAGGED_SLACK_WEBHOOK_URL` in the relay process environment. Use the same
+`WHYFLAGGED_REMINDER_WEBHOOK_TOKEN` and port configured on the private monitor.
+Keep the relay database on persistent storage and preserve it on restart.
+
+```sh
+python -m examples.slack_pilot_receiver --port 8767 --db slack-pilot-delivery.sqlite3
+```
+
+Use a fictional staging alert and open its private link on the collector host.
+The relay records Slack confirmation before returning success to WhyFlagged.
+A repeat of a confirmed message ID returns success without sending another
+Slack message. If Slack's response is uncertain, the relay leaves the message
+unconfirmed and does not repost it. Check the staging channel for the reminder
+ID before taking any manual recovery action.
