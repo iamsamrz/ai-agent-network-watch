@@ -14,5 +14,15 @@ inventory.export is outside the tool allowlist for inventory-staging.
 
 Ask the app owner whether this tool is needed. Keep it outside the allowlist until it is reviewed and approved.
 
-Source: [verified OpenTelemetry staging check on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52481362685/job/162356471881#step:8:1).
+## Verified webhook delivery
+
+- **First delivery:** One `inventory.export` notification reached the authenticated
+  staging receiver. It included the reason, next step, and a collector report
+  link. The staging run opened the linked report successfully.
+- **Duplicate replay:** Zero additional notifications.
+- **Receiver outage:** One notification stayed queued while the receiver was unavailable.
+- **After recovery:** The queued notification was delivered once, even when the
+  first acknowledgement was lost.
+
+Source: [step 8, Verify OpenTelemetry staging incidents on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52485224465/job/162369403789#step:8:1).
 GitHub may require sign-in to display the raw log.
