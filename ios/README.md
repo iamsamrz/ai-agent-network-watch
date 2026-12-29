@@ -45,6 +45,11 @@ versions of the same sample run:
 The comparison leaves your current run and sample policy unchanged. Tap
 **Try it in Policy Lab** to test the approval yourself, or **Done** to close it.
 
+Samar verified **Compare outcomes** directly on the iPhone 18 Pro Max.
+It opened from both **Monitor** and **Policy Lab** and showed the approved
+and unapproved results described above. **Try it in Policy Lab** closed the
+comparison and returned to the **Approve export.example** switch.
+
 ## Learn guide and Monitor explanations
 
 The welcome screen shows the WhyFlagged logo. The question-mark pennant
