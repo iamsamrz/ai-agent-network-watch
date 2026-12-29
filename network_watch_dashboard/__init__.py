@@ -360,6 +360,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         if filename:
+            # Restrict download names to safe ASCII and strip header delimiters.
+            filename = re.sub(r"[^A-Za-z0-9_.-]", "_", filename)
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
