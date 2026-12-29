@@ -33,6 +33,44 @@ class RecurrenceReminders:
                 incident_id INTEGER PRIMARY KEY REFERENCES collected_event(id) ON DELETE CASCADE
             )""")
 
+            db.execute("""CREATE TABLE IF NOT EXISTS recurrence_reminder_attempt (
+                incident_id INTEGER PRIMARY KEY REFERENCES collected_event(id) ON DELETE CASCADE,
+                attempted_at TEXT NOT NULL
+            )""")
+
+    def add_history(self, events):
+        eligible = [event for event in events if event["prior_incident_id"] is not None
+                    and event["kind"] == "tool_call" and event["target"] == "inventory.export"]
+        if not eligible:
+            return
+        ids = ",".join("?" for _ in eligible)
+        with closing(self.collector.connect()) as db:
+            history = {row["incident_id"]: row for row in db.execute(f"""
+                SELECT c.incident_id, t.attempted_at, a.incident_id IS NOT NULL AS acknowledged,
+                       d.incident_id IS NOT NULL AS delivered
+                FROM incident_recurrence c
+                LEFT JOIN recurrence_reminder_attempt t ON t.incident_id = c.incident_id
+                LEFT JOIN recurrence_reminder_delivery d ON d.incident_id = c.incident_id
+                LEFT JOIN incident_acknowledgement a ON a.incident_id = c.incident_id
+                WHERE c.incident_id IN ({ids})
+                """, [event["id"] for event in eligible])}
+        for event in eligible:
+            row = history.get(event["id"])
+            if row is None:
+                continue
+            state = "Waiting"
+            if row["delivered"]:
+                state = "Delivered"
+            elif row["acknowledged"]:
+                state = "Cancelled"
+            elif row["attempted_at"]:
+                state = "Retrying"
+            event["reminder"] = {
+                "state": state,
+                "deadline": (datetime.fromisoformat(event["received_at"]) + REMINDER_DELAY).isoformat(),
+                "last_attempt": row["attempted_at"],
+            }
+
     def __enter__(self):
         self.worker.start()
         return self
@@ -62,7 +100,13 @@ class RecurrenceReminders:
                 row = db.execute("""SELECT e.id, e.app, e.event_id, c.prior_id,
                     p.resolution_reason, p.evidence_id """ + DUE + " AND e.id = ?",
                     (cutoff, item["id"])).fetchone()
-                if row is not None and self.deliver(row):
+                if row is None:
+                    continue
+                attempted_at = (now or datetime.now(timezone.utc)).isoformat()
+                db.execute("""INSERT INTO recurrence_reminder_attempt VALUES (?, ?)
+                    ON CONFLICT(incident_id) DO UPDATE SET attempted_at = excluded.attempted_at""",
+                    (row["id"], attempted_at))
+                if self.deliver(row):
                     db.execute("INSERT INTO recurrence_reminder_delivery VALUES (?)", (row["id"],))
 
     def deliver(self, row):

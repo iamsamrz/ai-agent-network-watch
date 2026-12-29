@@ -270,6 +270,13 @@ function collectorRow(event) {
       evidence.textContent = `Review prior blocked evidence #${event.prior_evidence_id}`;
       row.append(recurrent, decision, evidence);
     }
+    if (event.reminder) {
+      const state = document.createElement("strong");
+      state.textContent = `Reminder: ${event.reminder.state}`;
+      const times = document.createElement("span");
+      times.textContent = `Deadline: ${event.reminder.deadline} · Last attempt: ${event.reminder.last_attempt ?? "None recorded"}`;
+      row.append(state, times);
+    }
     if (event.recurrence_count > 0) {
       const count = document.createElement("span");
       count.textContent = `Later matching alerts: ${event.recurrence_count}`;

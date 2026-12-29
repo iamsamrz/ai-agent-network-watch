@@ -610,3 +610,10 @@ Restart with the same database to keep the original deadline and delivery
 receipt. The receiver must persist and deduplicate the supplied
 `Idempotency-Key` before acknowledging delivery so a lost HTTP response
 cannot create a second notification.
+
+When reminders are enabled, the private Incident Monitor shows each recurring
+export alert’s deadline and last recorded attempt in UTC. **Waiting** means no
+delivery was attempted. **Cancelled** means acknowledgement stopped further
+attempts. **Retrying** means an attempt received no successful response.
+**Delivered** means the receiver acknowledged delivery. Earlier deliveries
+recorded before reminder history was added may have no recorded attempt time.

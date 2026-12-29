@@ -281,6 +281,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             data = {"enabled": collector is not None, "events": collector.timeline(private=private) if collector else []}
             if private:
                 data["private"] = True
+                reminders = getattr(self.server, "reminders", None)
+                if reminders is not None:
+                    reminders.add_history(data["events"])
             self.json_response(data)
             return
         if export and collector:
@@ -434,6 +437,7 @@ def main(argv):
             monitor_url = f"http://127.0.0.1:{server.server_port}"
             reminders = (RecurrenceReminders(collector, int(reminder_port), reminder_token, monitor_url, username)
                          if reminder_port else nullcontext())
+            server.reminders = reminders if reminder_port else None
             with reminders:
                 print(f"Dashboard: {monitor_url}", flush=True)
                 server.serve_forever()
