@@ -182,6 +182,10 @@ python -m pip install opentelemetry-sdk==1.39.1
 python -m examples.staging_otel
 ```
 
+The [verified OpenTelemetry log on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52481362685/job/162356471881#step:8:1)
+shows exactly one incident for `inventory.export`, including why it was flagged
+and what to check next.
+
 The sample starts an isolated loopback collector. An OpenTelemetry SDK exporter
 forwards the tool name, reported outcome, and trace ID through the authenticated
 audit adapter. The collector records two actions on the same trace. It finds
