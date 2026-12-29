@@ -594,6 +594,10 @@ previous dashboard process before starting private mode with the same database.
 
 #### Staging reminder for recurring exports
 
+The [passing reminder regression test on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52559151336/job/162621436589#step:4:1) verifies the
+five-minute deadline, cancellation after acknowledgement, and duplicate-free
+recovery. See the [public reminder results](docs/otel-staging-incident.md#verified-five-minute-reminder).
+
 Run the private monitor with a fixed port and set
 `WHYFLAGGED_REMINDER_WEBHOOK_PORT` and `WHYFLAGGED_REMINDER_WEBHOOK_TOKEN`
 (a separate 32–256 character bearer token). WhyFlagged posts to `/incidents`

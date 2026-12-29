@@ -67,3 +67,18 @@ timestamp above comes from the staging browser test.
 
 The [passing recurrence regression test on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52553499719/job/162601709498#step:4:1) verified these cases
 and confirmed that the link to the prior resolution survived reopening the collector.
+
+## Verified five-minute reminder
+
+The [passing reminder regression test on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52559151336/job/162621436589#step:4:1) used a simulated clock
+and an authenticated staging webhook to verify the recurring
+`inventory.export` alert.
+
+- **At five minutes:** One webhook notification was recorded for the
+  unacknowledged alert. Nothing was sent before the deadline. The notification
+  included the reviewer, prior decision, and private report and evidence links.
+- **Acknowledged in time:** Acknowledgement before the deadline cancelled
+  delivery. Zero reminders were sent.
+- **Retries and restarts:** An exact event retry kept the original deadline.
+  After a simulated lost webhook response, the receiver retained one
+  notification. A later restart made no additional delivery attempt.
