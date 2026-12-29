@@ -18,6 +18,7 @@ from ai_agent_network_watch import evaluate, read_policy, render_report, timesta
 from network_watch_dashboard.collector import DEFAULT_RETENTION_SECONDS, Collector, markdown
 from network_watch_dashboard.incident_timeline import refresh_timeline
 from network_watch_dashboard.live import LiveMonitor
+from network_watch_dashboard.reminders import RecurrenceReminders
 from network_watch_dashboard.languages import PROGRAMS, run_language
 
 ROOT = Path(__file__).resolve().parent
@@ -395,6 +396,12 @@ def main(argv):
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,63}", username):
             parser.error("WHYFLAGGED_MONITOR_USERNAME must be a valid account name")
         authorization = b"Basic " + b64encode(f"{username}:{password}".encode("utf-8"))
+    reminder_port = os.environ.get("WHYFLAGGED_REMINDER_WEBHOOK_PORT", "")
+    reminder_token = os.environ.get("WHYFLAGGED_REMINDER_WEBHOOK_TOKEN", "")
+    if reminder_port or reminder_token:
+        if (not args.private_monitor or not re.fullmatch(r"[1-9][0-9]{0,4}", reminder_port)
+                or int(reminder_port) > 65535 or not re.fullmatch(r"[!-~]{32,256}", reminder_token)):
+            parser.error("Reminders require private mode, a loopback webhook port, and a 32–256 character webhook token")
     if args.incident_review and not args.collector_policy:
         parser.error("--incident-review requires --collector-policy")
     if args.db.resolve() in {path.resolve() for path in (args.events, args.policy, args.collector_policy, args.incident_review) if path}:
@@ -424,8 +431,12 @@ def main(argv):
             server.metrics_host = f"watch:{server.server_port}" if args.container_network else None
             server.language_lock = Lock()
             server.language_reports = {}
-            print(f"Dashboard: http://127.0.0.1:{server.server_port}", flush=True)
-            server.serve_forever()
+            monitor_url = f"http://127.0.0.1:{server.server_port}"
+            reminders = (RecurrenceReminders(collector, int(reminder_port), reminder_token, monitor_url, username)
+                         if reminder_port else nullcontext())
+            with reminders:
+                print(f"Dashboard: {monitor_url}", flush=True)
+                server.serve_forever()
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, sqlite3.Error) as exc:
