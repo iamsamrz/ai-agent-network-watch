@@ -10,6 +10,15 @@
 
 Monitor tool use, network destinations, guardrail decisions, and telemetry health for AI applications. The fictional red-team replay is a set of audit records. The blue-team monitor compares them with a per-application policy and emits JSON alerts. It never sends network traffic or executes a recorded tool call.
 
+## Pilot enquiry
+
+[Discuss a WhyFlagged pilot](https://www.samzemeer.com/agent-network-watch/#pilot)
+to tell us about your organisation and what you’d like to test.
+
+On December 29, 2026, a test enquiry submitted from the live form was sent
+through Resend and confirmed in Samar’s Gmail inbox. The test reference
+was `WF-PILOT-1229`.
+
 ## iPhone app
 
 [WhyFlagged for iPhone and Xcode setup](ios/README.md) includes instructions for running the SwiftUI app and results from both demo scenarios on a physical iPhone.
