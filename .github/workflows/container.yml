@@ -50,7 +50,7 @@ jobs:
           python -m pip install playwright
           python -m playwright install chromium
           sh tests/check_container.sh "$IMAGE:$GITHUB_SHA-$ARCH" "$RUNNER_TEMP/reports"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: container-reports-${{ matrix.arch }}
           path: ${{ runner.temp }}/reports/*.md
@@ -111,7 +111,7 @@ jobs:
           python -m pip install playwright
           python -m playwright install chromium
           sh tests/check_container.sh "$IMAGE:latest" "$RUNNER_TEMP/reports"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: public-container-reports-${{ matrix.arch }}
           path: ${{ runner.temp }}/reports/*.md
@@ -238,20 +238,20 @@ jobs:
           else
             echo "This release predates the queued collector demo."
           fi
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: two-app-incidents-${{ env.RELEASE_TAG }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/incident-reports/*
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.alert-recovery.outputs.report == 'true'
         with:
           name: alert-recovery-${{ env.RELEASE_TAG }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/alert-recovery-reports/alert-recovery.json
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.queue-recovery.outputs.report == 'true'
         with:
           name: queue-recovery-${{ env.RELEASE_TAG }}-${{ matrix.arch }}
