@@ -55,6 +55,11 @@ class Collector:
                     ON collected_event(app, request_id, id);
                 CREATE INDEX IF NOT EXISTS collected_app_history ON collected_event(app, id);
                 CREATE INDEX IF NOT EXISTS collected_receipt ON collected_event(received_at);
+                CREATE TABLE IF NOT EXISTS incident_acknowledgement (
+                    incident_id INTEGER PRIMARY KEY REFERENCES collected_event(id) ON DELETE CASCADE,
+                    acknowledged_by TEXT NOT NULL,
+                    acknowledged_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS collector_totals (
                     app TEXT PRIMARY KEY,
                     events INTEGER NOT NULL,
@@ -103,6 +108,7 @@ class Collector:
     def connect(self):
         db = sqlite3.connect(self.database)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
         return db
 
     def authorized(self, app, authorization):
@@ -221,11 +227,25 @@ class Collector:
             lines.extend(f"{metric}{sample}" for sample in samples)
         return "\n".join(lines) + "\n"
 
-    def timeline(self):
+    def acknowledge(self, incident_id, username):
+        with closing(self.connect()) as db, db:
+            db.execute("""INSERT OR IGNORE INTO incident_acknowledgement
+                SELECT id, ?, ? FROM collected_event WHERE id = ? AND finding IS NOT NULL""",
+                (username, datetime.now(timezone.utc).isoformat(), incident_id))
+            row = db.execute(
+                "SELECT acknowledged_by, acknowledged_at FROM incident_acknowledgement WHERE incident_id = ?",
+                (incident_id,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def timeline(self, *, private=False):
+        query = "SELECT * FROM collected_event ORDER BY id DESC LIMIT 100"
+        if private:
+            query = """SELECT e.*, a.acknowledged_by, a.acknowledged_at FROM collected_event e
+                LEFT JOIN incident_acknowledgement a ON a.incident_id = e.id
+                ORDER BY e.id DESC LIMIT 100"""
         with closing(self.connect()) as db:
-            return [dict(row) for row in db.execute(
-                "SELECT * FROM collected_event ORDER BY id DESC LIMIT 100"
-            )]
+            return [dict(row) for row in db.execute(query)]
 
     def incident_findings(self, app, start, end):
         with closing(self.connect()) as db:
