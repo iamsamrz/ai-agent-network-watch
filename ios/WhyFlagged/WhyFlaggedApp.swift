@@ -10,6 +10,7 @@ struct WhyFlaggedApp: App {
 }
 
 struct WhyFlaggedConsole: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scenario = DemoScenario()
     @State private var tab = ConsoleTab.monitor
     @State private var showsGuide = false
@@ -114,10 +115,11 @@ struct WhyFlaggedConsole: View {
                             .font(.title2.bold())
                             .accessibilityAddTraits(.isHeader)
                         Text("WhyFlagged shows what an AI assistant tried to do, why an action needs review, and what a person can check next.")
-                        Text("In this sample, a stock lookup is allowed. An outside website needs approval.")
+                        Text("Try a stock lookup and a request to an outside website.")
                             .foregroundStyle(.secondary)
+                        routingPreview
                         Button("Run sample assistant", systemImage: "play.fill") {
-                            scenario.run()
+                            runDemo()
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.mint)
@@ -128,6 +130,7 @@ struct WhyFlaggedConsole: View {
                     }
                     .padding(.vertical, 12)
                 }
+                .listRowBackground(consoleBackground)
                 Section("What you’ll try") {
                     guideStep("1", "Run the assistant",
                               "See the stock lookup and website request side by side.")
@@ -138,13 +141,22 @@ struct WhyFlaggedConsole: View {
                 }
             } else {
                 Section("Demo result") {
-                    Label(scenario.hasIncident ? "1 passed · 1 flagged" : "2 passed · No incident",
+                    Label(scenario.hasIncident ? "Website needs review" : "No incident",
                           systemImage: scenario.hasIncident ? "exclamationmark.shield" : "checkmark.shield")
-                        .font(.headline)
+                        .font(.title3.bold())
                         .foregroundStyle(scenario.hasIncident ? Color.orange : Color.mint)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { resultMetrics }
+                        VStack(alignment: .leading, spacing: 10) { resultMetrics }
+                    }
                     Text(scenario.hasIncident
                          ? "The stock lookup was allowed. The website request needs review because the sample policy doesn’t approve its destination."
                          : "The sample policy now allows the website. Both actions passed, so this run has no incident.")
+                    if scenario.hasIncident {
+                        Button("Review flagged request", systemImage: "arrow.right.circle.fill") {
+                            tab = .timeline
+                        }
+                    }
                     Button("Reset demo", systemImage: "arrow.counterclockwise") {
                         scenario.reset()
                     }
@@ -153,6 +165,57 @@ struct WhyFlaggedConsole: View {
             if scenario.hasRun {
                 activity
             }
+        }
+    }
+
+    private var consoleBackground: some View {
+        LinearGradient(
+            colors: [Color(red: 0.07, green: 0.21, blue: 0.22),
+                     Color(red: 0.08, green: 0.10, blue: 0.16)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+    }
+
+    private var routingPreview: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Sample assistant", systemImage: "cpu")
+                .font(.subheadline.weight(.semibold))
+            Label("Stock lookup", systemImage: "arrow.turn.down.right")
+                .foregroundStyle(.mint)
+            Label("Outside website", systemImage: "arrow.turn.down.right")
+                .foregroundStyle(.orange)
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var resultMetrics: some View {
+        metric(scenario.actions.filter { $0.allowed }.count, "Passed", "checkmark.circle", .mint)
+        metric(scenario.actions.filter { !$0.allowed }.count, "Flagged", "exclamationmark.triangle", .orange)
+    }
+
+    private func metric(_ count: Int, _ title: String, _ icon: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(count, format: .number)
+                .font(.title2.weight(.bold).monospacedDigit())
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.medium))
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .foregroundStyle(color)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func runDemo() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            scenario.run()
         }
     }
 
@@ -176,7 +239,8 @@ struct WhyFlaggedConsole: View {
         Section("What the assistant tried") {
             ForEach(scenario.actions) { action in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(action.name).font(.headline)
+                    Label(action.name, systemImage: action.target == scenario.destination ? "globe" : "shippingbox")
+                        .font(.headline)
                     Text(action.target)
                         .font(.system(.footnote, design: .monospaced))
                         .foregroundStyle(.secondary)
@@ -188,11 +252,6 @@ struct WhyFlaggedConsole: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
-            }
-            if scenario.hasIncident {
-                Button("Open incident timeline", systemImage: "arrow.right.circle") {
-                    tab = .timeline
-                }
             }
         }
     }
@@ -249,7 +308,7 @@ struct WhyFlaggedConsole: View {
                 Text("This switch only changes the fictional demo.")
                     .foregroundStyle(.secondary)
                 Button("Run with this policy") {
-                    scenario.run()
+                    runDemo()
                     tab = .monitor
                 }
             }
