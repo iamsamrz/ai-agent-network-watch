@@ -50,6 +50,18 @@ It opened from both **Monitor** and **Policy Lab** and showed the approved
 and unapproved results described above. **Try it in Policy Lab** closed the
 comparison and returned to the **Approve export.example** switch.
 
+### Share the comparison
+
+Tap **Share comparison** to open the iOS share sheet, then choose **Copy**
+to copy the plain-text report. It lists both results and explains that
+approving `export.example` changed the website request from **Flagged**
+to **Passed**. The stock lookup passed in both runs, and the approved run
+had **No incident**.
+
+Samar verified **Share comparison → Copy** on the iPhone 18 Pro Max and
+confirmed that the copied report included both outcomes and what changed
+after approval.
+
 ## Learn guide and Monitor explanations
 
 The welcome screen shows the WhyFlagged logo. The question-mark pennant

@@ -46,6 +46,41 @@ struct DemoScenario {
         """
     }
 
+    static func replay(websiteApproved: Bool) -> Self {
+        var sample = Self()
+        sample.configure(websiteApproved: websiteApproved)
+        sample.run()
+        return sample
+    }
+
+    static let approvalSummary =
+        "Approving export.example changed the website request from Flagged to Passed. " +
+        "The stock lookup passed in both runs. The approved run had no incident."
+
+    static var comparisonReport: String {
+        let before = replay(websiteApproved: false)
+        let after = replay(websiteApproved: true)
+        return """
+        WhyFlagged comparison report
+        Fictional replay
+
+        \(before.comparisonSection("Unapproved"))
+
+        \(after.comparisonSection("Approved"))
+
+        What changed after approval
+        \(approvalSummary)
+        """
+    }
+
+    private func comparisonSection(_ title: String) -> String {
+        let rows = actions.map { action in
+            "\(action.name) (\(action.target)): \(action.status)"
+        }
+        return ([title] + rows + [hasIncident ? "Incident in Timeline" : "No incident"])
+            .joined(separator: "\n")
+    }
+
     mutating func run() { hasRun = true }
 
     mutating func reset() {
@@ -63,5 +98,6 @@ struct DemoScenario {
         let allowed: Bool
         let explanation: String
         var id: String { name }
+        var status: String { allowed ? "Passed" : "Flagged" }
     }
 }

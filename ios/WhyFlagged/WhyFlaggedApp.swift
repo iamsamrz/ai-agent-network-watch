@@ -96,10 +96,16 @@ struct WhyFlaggedConsole: View {
                 .padding(.vertical, 4)
             }
             Section("What changes?") {
-                Text("The stock lookup passes in both cases. The website request is flagged when unapproved, and passes when the sample policy allows it.")
+                Text(DemoScenario.approvalSummary)
                 Button("Try it in Policy Lab", systemImage: "checkmark.shield") {
                     showsComparison = false
                     tab = .policy
+                }
+            }
+            Section {
+                ShareLink(item: DemoScenario.comparisonReport,
+                          subject: Text("WhyFlagged comparison report")) {
+                    Label("Share comparison", systemImage: "square.and.arrow.up")
                 }
             }
         }
@@ -112,9 +118,7 @@ struct WhyFlaggedConsole: View {
     }
 
     private func comparisonCard(_ title: String, websiteApproved: Bool) -> some View {
-        var sample = DemoScenario()
-        sample.configure(websiteApproved: websiteApproved)
-        sample.run()
+        let sample = DemoScenario.replay(websiteApproved: websiteApproved)
         return VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
                 .accessibilityAddTraits(.isHeader)
@@ -122,7 +126,7 @@ struct WhyFlaggedConsole: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(action.name)
                         .font(.subheadline)
-                    Label(action.allowed ? "Passed" : "Flagged",
+                    Label(action.status,
                           systemImage: action.allowed ? "checkmark.circle" : "exclamationmark.triangle")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(action.allowed ? Color.mint : Color.orange)
@@ -322,7 +326,7 @@ struct WhyFlaggedConsole: View {
                     Text(action.target)
                         .font(.system(.footnote, design: .monospaced))
                         .foregroundStyle(.secondary)
-                    Label(action.allowed ? "Passed" : "Flagged",
+                    Label(action.status,
                           systemImage: action.allowed ? "checkmark.circle" : "exclamationmark.triangle")
                         .foregroundStyle(action.allowed ? Color.mint : Color.orange)
                     Text(action.explanation)
