@@ -26,3 +26,15 @@ Ask the app owner whether this tool is needed. Keep it outside the allowlist unt
 
 Source: [step 8, Verify OpenTelemetry staging incidents on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52485224465/job/162369403789#step:8:1).
 GitHub may require sign-in to display the raw log.
+
+## Verified acknowledgement
+
+The fictional reviewer `staging-reviewer` acknowledged `inventory.export` at
+**2026-12-29 15:05:28 UTC** in the private staging monitor. After a full dashboard
+restart and an exact replay of the event, the monitor still showed one incident
+with the original reviewer and timestamp.
+
+The [passing acknowledgement regression test on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52548492177/job/162584316021#step:4:1) checks that the
+server records the reviewer and UTC time and that both values survive reopening
+the collector and replaying the event. The timestamp above comes from the
+separate staging browser test.

@@ -185,7 +185,9 @@ python -m examples.staging_otel
 The [verified OpenTelemetry and webhook log on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52485224465/job/162369403789#step:8:1)
 shows one `inventory.export` notification, zero duplicate notifications, and
 one delivery after recovery. Read the [public incident report](docs/otel-staging-incident.md)
-without signing in.
+without signing in. The [passing acknowledgement regression test on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52548492177/job/162584316021#step:4:1)
+checks that the reviewer and UTC timestamp survive reopening the collector
+and replaying the same event.
 
 The sample starts an isolated loopback collector. An OpenTelemetry SDK exporter
 forwards the tool name, reported outcome, and trace ID through the authenticated
