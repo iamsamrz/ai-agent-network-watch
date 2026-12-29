@@ -124,6 +124,53 @@ class CollectorTests(unittest.TestCase):
         self.server.collector.prune(end + timedelta(days=31))
         self.assertIsNone(self.server.collector.acknowledge(1, "staging-reviewer"))
 
+    def test_resolution_evidence_survives_replay_and_fresh_attempt_opens(self):
+        event = dict(self.event, target="inventory.export", outcome="blocked")
+        self.assertEqual(self.post(event)[0], 201)
+        self.assertEqual(self.post(dict(event, event_id="unrelated", target="other"))[0], 201)
+        self.assertEqual(self.post(dict(event, event_id="verification"))[0], 201)
+        path = "/api/collector/incidents/1/resolve"
+        auth = {"Authorization": "Basic dGVzdDp0ZXN0"}
+        headers = {**auth, "Origin": f"http://127.0.0.1:{self.server.server_port}"}
+        reason = "Inventory assistant does not need export access."
+        def resolve(evidence_id=3, endpoint=path, request_headers=headers):
+            return self.request(endpoint, body=json.dumps({"reason": reason, "evidence_id": evidence_id}),
+                                headers={**request_headers, "Content-Type": "application/json"})
+
+        self.assertEqual(resolve()[0], 404)
+        self.server.dashboard_authorization = auth["Authorization"].encode()
+        self.server.dashboard_username = "staging-reviewer"
+        self.assertEqual(resolve(request_headers={})[0], 401)
+        self.assertEqual(resolve(request_headers=auth)[0], 403)
+        self.assertEqual(self.request(path, body=b"{}", headers=headers)[0], 400)
+        self.assertEqual(resolve(evidence_id=True)[0], 400)
+        self.assertEqual(resolve()[0], 422)
+        self.assertEqual(resolve(endpoint=path.replace("/1/", "/9/"))[0], 404)
+        self.assertEqual(self.request(path.replace("resolve", "acknowledge"), body=b"", headers=headers)[0], 200)
+        self.assertEqual(resolve(1)[0], 422)
+        self.assertEqual(resolve(2)[0], 422)
+        with patch.object(self.server.collector, "resolve", side_effect=sqlite3.OperationalError):
+            self.assertEqual(resolve()[0], 503)
+        status, body = resolve()
+        self.assertEqual(status, 200)
+        recorded = json.loads(body)
+        self.assertEqual(recorded["resolved_by"], "staging-reviewer")
+        self.assertEqual(recorded["evidence_id"], 3)
+        self.assertEqual(recorded["resolution_reason"], reason)
+        self.assertEqual(datetime.fromisoformat(recorded["resolved_at"]).utcoffset(), timedelta(0))
+
+        self.server.collector = Collector(self.database, self.policy, TOKENS)
+        self.assertEqual(self.post(event)[0], 200)
+        self.assertEqual(json.loads(resolve()[1]), recorded)
+        status, fresh = self.post(dict(event, event_id="fresh-attempt"))
+        self.assertEqual(status, 201)
+        self.assertEqual(json.loads(fresh)["finding"], "TOOL_OUTSIDE_POLICY")
+        rows = {row["event_id"]: row for row in self.server.collector.timeline(private=True)}
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows[event["event_id"]]["resolved_at"], recorded["resolved_at"])
+        self.assertIsNone(rows["fresh-attempt"]["resolved_at"])
+        self.assertNotIn("resolution_reason", self.server.collector.timeline()[0])
+
     def test_private_monitor_requires_sign_in_without_breaking_ingestion(self):
         self.server.dashboard_authorization = b"Basic dGVzdDp0ZXN0"
         event = dict(self.event, kind="egress", target="export.example", outcome="blocked")

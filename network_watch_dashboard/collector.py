@@ -60,6 +60,14 @@ class Collector:
                     acknowledged_by TEXT NOT NULL,
                     acknowledged_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS incident_resolution (
+                    incident_id INTEGER PRIMARY KEY REFERENCES collected_event(id) ON DELETE CASCADE,
+                    resolved_by TEXT NOT NULL,
+                    resolved_at TEXT NOT NULL,
+                    resolution_reason TEXT NOT NULL,
+                    evidence_id INTEGER NOT NULL,
+                    evidence_received_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS collector_totals (
                     app TEXT PRIMARY KEY,
                     events INTEGER NOT NULL,
@@ -238,11 +246,40 @@ class Collector:
             ).fetchone()
             return dict(row) if row else None
 
+    def resolve(self, incident_id, username, reason, evidence_id):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            incident = db.execute(
+                "SELECT * FROM collected_event WHERE id = ? AND finding IS NOT NULL",
+                (incident_id,),
+            ).fetchone()
+            if incident is None:
+                return None
+            recorded = db.execute("SELECT * FROM incident_resolution WHERE incident_id = ?", (incident_id,)).fetchone()
+            if recorded:
+                return dict(recorded)
+            if not db.execute("SELECT 1 FROM incident_acknowledgement WHERE incident_id = ?", (incident_id,)).fetchone():
+                raise ValueError("Acknowledge the incident before resolving it.")
+            evidence = db.execute("""SELECT id, received_at FROM collected_event
+                WHERE id = ? AND id > ? AND app = ? AND kind = ? AND target = ?
+                AND finding = ? AND outcome = 'blocked'""",
+                (evidence_id, incident_id, incident["app"], incident["kind"], incident["target"], incident["finding"]),
+            ).fetchone()
+            if evidence is None:
+                raise ValueError("Choose a newer blocked event for the same app, action, and finding.")
+            db.execute("INSERT INTO incident_resolution VALUES (?, ?, ?, ?, ?, ?)",
+                       (incident_id, username, datetime.now(timezone.utc).isoformat(), reason,
+                        evidence["id"], evidence["received_at"]))
+            return dict(db.execute("SELECT * FROM incident_resolution WHERE incident_id = ?", (incident_id,)).fetchone())
+
     def timeline(self, *, private=False):
         query = "SELECT * FROM collected_event ORDER BY id DESC LIMIT 100"
         if private:
-            query = """SELECT e.*, a.acknowledged_by, a.acknowledged_at FROM collected_event e
+            query = """SELECT e.*, a.acknowledged_by, a.acknowledged_at,
+                r.resolved_by, r.resolved_at, r.resolution_reason, r.evidence_id, r.evidence_received_at
+                FROM collected_event e
                 LEFT JOIN incident_acknowledgement a ON a.incident_id = e.id
+                LEFT JOIN incident_resolution r ON r.incident_id = e.id
                 ORDER BY e.id DESC LIMIT 100"""
         with closing(self.connect()) as db:
             return [dict(row) for row in db.execute(query)]

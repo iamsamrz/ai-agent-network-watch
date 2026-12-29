@@ -567,6 +567,12 @@ survives collector restarts and exact event retries. Set
 default sign-in name is `monitor`, and a shared account is attributed to that
 account name.
 
+To resolve an acknowledged incident, enter a reason and the ID of a newer
+collector event showing the same action blocked for the same app and policy
+finding. The private monitor records the first resolution, reviewer, UTC time,
+and a link to the evidence. A retry using the original event ID leaves the
+resolution intact. A new event ID can create a separate open alert.
+
 Private mode is intended for the machine running the collector. The public
 WhyFlagged demo uses sample data. When using an existing collector, stop its
 previous dashboard process before starting private mode with the same database.

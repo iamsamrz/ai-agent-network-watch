@@ -182,6 +182,51 @@ async function updateLive() {
 
 updateLive();
 
+function resolutionForm(event) {
+  const form = document.createElement("form");
+  form.className = "incident-resolution";
+  const reason = document.createElement("textarea");
+  reason.required = true;
+  reason.maxLength = 500;
+  const evidence = document.createElement("input");
+  evidence.required = true;
+  evidence.inputMode = "numeric";
+  evidence.pattern = "[1-9][0-9]{0,15}";
+  for (const [caption, input] of [["Resolution reason", reason], ["Newer blocked evidence event ID", evidence]]) {
+    const label = document.createElement("label");
+    label.append(caption, input);
+    form.append(label);
+  }
+  const submit = document.createElement("button");
+  submit.textContent = "Resolve incident";
+  const status = document.createElement("span");
+  status.setAttribute("role", "status");
+  form.append(submit, status);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    try {
+      const response = await fetch(`/api/collector/incidents/${event.id}/resolve`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason.value, evidence_id: Number(evidence.value) }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "Could not resolve. Try again.");
+      }
+      const resolution = await response.json();
+      Object.assign(event, resolution);
+      const current = collectorEvents.find((item) => item.id === event.id);
+      if (current) Object.assign(current, resolution);
+      renderCollector();
+    } catch (error) {
+      status.textContent = error.message;
+      submit.disabled = false;
+    }
+  });
+  return form;
+}
+
 function collectorRow(event) {
   const row = document.createElement("li");
   if (event.finding) row.classList.add("collector-finding");
@@ -214,6 +259,16 @@ function collectorRow(event) {
         }
       });
       row.append(button, feedback);
+    }
+    if (event.resolved_at) {
+      const resolution = document.createElement("span");
+      resolution.textContent = `Resolved by ${event.resolved_by} at ${event.resolved_at} · ${event.resolution_reason}`;
+      const evidence = document.createElement("a");
+      evidence.href = `/api/collector/incidents/${event.evidence_id}.json`;
+      evidence.textContent = `Review blocked evidence #${event.evidence_id} · ${event.evidence_received_at}`;
+      row.append(resolution, evidence);
+    } else if (event.acknowledged_at) {
+      row.append(resolutionForm(event));
     }
     for (const [extension, label] of [["md", "Markdown"], ["json", "JSON"]]) {
       const link = document.createElement("a");
@@ -275,7 +330,7 @@ async function updateCollector() {
       select.value = apps.includes(selected) ? selected : "";
       select.dataset.apps = JSON.stringify(apps);
     }
-    renderCollector();
+    if (!document.activeElement?.closest(".incident-resolution")) renderCollector();
   } catch {
     byId("collector-connection").textContent = "Reconnecting";
     if (!byId("collector").hidden) byId("mode-label").textContent = "COLLECTOR RECONNECTING";
