@@ -371,6 +371,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+def _read_secret(name, default=""):
+    """Read a secret from an optional mounted UTF-8 file."""
+    filename = os.environ.get(name + "_FILE")
+    if filename:
+        if name in os.environ:
+            raise ValueError(f"Set only one of {name} and {name}_FILE")
+        return Path(filename).read_text(encoding="utf-8").rstrip("\r\n")
+    return os.environ.get(name, default)
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private-monitor", action="store_true", help="Require sign-in for the loopback dashboard")
@@ -422,7 +432,7 @@ def main(argv):
         )
         collector = None
         if args.collector_policy:
-            tokens = json.loads(os.environ.get("WATCH_COLLECTOR_TOKENS", "{}"))
+            tokens = json.loads(_read_secret("WATCH_COLLECTOR_TOKENS", "{}"))
             collector = Collector(
                 args.db, read_policy(args.collector_policy), tokens, args.collector_retention_seconds,
             )
