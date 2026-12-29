@@ -96,3 +96,16 @@ private timeline with an authenticated staging receiver and a simulated clock.
 
 The receiver recorded exactly one reminder despite a lost response and an exact
 event retry. A later restart made no additional delivery attempt.
+
+## Verified private reminder link
+
+The staging reminder contained a private link to the recurring
+`inventory.export` alert. Signed-out access required sign-in. After signing in,
+`staging-reviewer` landed on the exact alert even after 101 newer events had
+pushed it out of the recent timeline. The page showed the prior decision,
+blocked-event evidence, and reminder status.
+
+Acknowledging the recurring alert left the original incident **Resolved** and
+the reminder **Delivered**. The [passing private reminder link regression test on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52565699937/job/162644241109#step:4:1)
+verifies the access controls, exact incident lookup, and unchanged statuses.
+The staging browser test verified the reviewer interaction.

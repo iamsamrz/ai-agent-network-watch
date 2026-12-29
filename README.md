@@ -618,6 +618,11 @@ The [passing reminder-history regression test on `main`](https://github.com/iams
 deadline, last attempt, cancellation, and delivery after recovery. See the
 [public reminder delivery history](docs/otel-staging-incident.md#verified-reminder-delivery-history).
 
+The [passing private reminder link regression test on `main`](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52565699937/job/162644241109#step:4:1) verifies
+authenticated access to the exact recurring alert and confirms acknowledgement
+leaves the original incident resolved and the reminder delivered. See the
+[public verification results](docs/otel-staging-incident.md#verified-private-reminder-link).
+
 When reminders are enabled, the private Incident Monitor shows each recurring
 export alert’s deadline and last recorded attempt in UTC. **Waiting** means no
 delivery was attempted. **Cancelled** means acknowledgement stopped further
