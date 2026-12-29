@@ -62,6 +62,16 @@ Verified on an iPhone 18 Pro Max running iOS 27.2.1 with a development build.
   **“No incident. Both actions passed.”** Confirmed by Samar directly on
   the iPhone.
 
+### Redesigned Monitor dashboard
+
+Samar verified the redesigned dashboard directly on the iPhone 18 Pro Max:
+
+- With `export.example` unapproved, Monitor showed **1 Passed** and
+  **1 Flagged**.
+- Tapping **Review flagged request** opened Timeline.
+- After approving the website in Policy Lab and rerunning, Monitor showed
+  **2 Passed** and **0 Flagged**, and Timeline showed **No incident**.
+
 ## Reading this guide in Safari
 
 On the iPhone 18 Pro Max, the **WhyFlagged for iPhone and Xcode setup** link
