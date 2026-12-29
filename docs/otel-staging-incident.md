@@ -55,3 +55,15 @@ The [passing resolution regression test on main](https://github.com/iamsamrz/ai-
 the collector and replaying the original event preserves the stored resolution
 and evidence and that a fresh attempt opens a separate alert. The exact
 timestamp above comes from the staging browser test.
+
+## Verified recurrence
+
+- **Exact retry:** Zero additional recurrences, including a retry of the fresh alert.
+- **Fresh matching attempt:** A new `inventory.export` event opened one new alert
+  linked to the prior resolution and its blocked-event evidence. The prior
+  incident stayed resolved, and the new alert remained open for review.
+- **Different app or tool:** Each opened a separate alert without linking to
+  the prior resolution.
+
+The [passing recurrence regression test on main](https://github.com/iamsamrz/ai-agent-network-watch/actions/runs/52553499719/job/162601709498#step:4:1) verified these cases
+and confirmed that the link to the prior resolution survived reopening the collector.
