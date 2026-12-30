@@ -15,6 +15,8 @@ the blocking.
 
 [Try the demo](https://whyflagged.com/agent-network-watch/#live-demo) · [Discuss a pilot](https://whyflagged.com/agent-network-watch/#pilot) · [Documentation](#documentation)
 
+On December 30, 2026, a live pilot enquiry from whyflagged.com reached the Gmail inbox after the Vercel production redeploy. Test reference: `WF-DOMAIN-1230-B`.
+
 ![Collector timeline with four sample events, two of them flagged: a tool outside policy and a destination outside policy](docs/assets/collector-timeline.png)
 
 *The collector timeline showing events from two fictional sample apps.*
