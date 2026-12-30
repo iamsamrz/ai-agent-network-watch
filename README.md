@@ -246,6 +246,42 @@ When the queue reaches its configured limit, new writes raise
 `QueueFullError` and preserve queued events. Bearer tokens and full network
 URLs are excluded from the queue.
 
+#### Send events to another machine
+
+Plain HTTP works only with a collector on `127.0.0.1`. To reach a collector on
+another machine, use an `https://` URL. This needs a TLS proxy in front of the
+collector's [event-only intake port](#event-only-intake-port). WhyFlagged does
+not include a proxy setup yet.
+
+```python
+audit = HTTPAuditAdapter(
+    "inventory-remote.sqlite3", "inventory-app", os.environ["INVENTORY_TOKEN"],
+    collector_url="https://collector.example.internal:8443",
+    ca_file="collector-ca.pem", client_cert="inventory.pem", client_key="inventory.key",
+)
+```
+
+The adapter requires TLS 1.2 or later and always checks the collector's
+certificate and hostname. There is no option to turn this off. `ca_file`
+replaces the system's trusted authorities; leave it out to use them.
+`client_cert` and `client_key` prove which machine is sending, and the key must
+not need a passphrase, so restrict who can read it. The files are read on every
+flush, so renewed certificates need no restart. Python 3.13 and later check
+certificates more strictly and also require key identifier extensions.
+
+`result.failure` says why a flush stopped early. The events stay queued:
+
+| Value | Meaning |
+| --- | --- |
+| `"network"` | The collector could not be reached, or the link dropped |
+| `"tls"` | A certificate or other TLS problem, on either side |
+| `"server"` | The collector or proxy answered with an error or an unexpected reply |
+
+A proxy that refuses the app's certificate can show as `"tls"` or `"network"`.
+A wrong app token raises `DeliveryRejectedError` with status 401. A queue file
+belongs to one collector address, so start a new file when moving an app to
+another collector, after flushing the old one.
+
 To try the two fictional apps, install the package from this checkout in an
 active virtual environment and use the same credentials as the Compose
 quickstart. Stop the collector, then enqueue events from both apps:
@@ -284,7 +320,8 @@ Apps must address the collector by the `--intake-host` name and still need
 their own token. **The port uses plain HTTP, so never expose it directly to a
 network.** It listens on `127.0.0.1` and needs a TLS proxy in front of it. With
 `--container-network` it listens on the container network, so do not publish it.
-The Python HTTP adapter does not support remote collectors yet.
+See [Send events to another machine](#send-events-to-another-machine) for the
+app side.
 
 Events can carry a `sent_at` time up to five minutes ahead of the collector's
 clock, so a small clock difference does not hold up an app's queue. Later times
