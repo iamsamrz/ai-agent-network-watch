@@ -50,7 +50,7 @@ separating your apps from every other certificate holder.
 
 ## 2. Start the collector and proxy
 
-Set the collector tokens and policy as in the [Compose quickstart](../README.md),
+Set the collector tokens and policy as in the [Compose quickstart](collector.md#live-collector-with-docker-compose),
 then run:
 
 ```sh
@@ -87,7 +87,7 @@ print(result.acknowledged, result.pending, result.failure)
 ```
 
 `1 0 None` means the event arrived. Call `flush()` regularly from a worker, as
-described in the [README](../README.md#queue-audit-events-from-python).
+described in the [collector guide](collector.md#queue-audit-events-from-python).
 
 ## If events do not arrive
 
@@ -122,7 +122,7 @@ docker compose -f compose.yaml -f compose.remote.yaml restart proxy
 ## Replace an app token
 
 An app can have two active tokens during a planned change. Follow
-[Replace an app token](../README.md#replace-an-app-token), and recreate the collector with:
+[Replace an app token](collector.md#replace-an-app-token), and recreate the collector with:
 
 ```sh
 docker compose -f compose.yaml -f compose.remote.yaml up -d watch
