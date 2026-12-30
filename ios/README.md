@@ -104,7 +104,6 @@ Samar verified the redesigned dashboard directly on the iPhone 18 Pro Max:
 
 ## Reading this guide in Safari
 
-On the iPhone 18 Pro Max, the **WhyFlagged for iPhone and Xcode setup** link
-in the [main README](../README.md#iphone-app) opened this guide in Safari.
+On the iPhone 18 Pro Max, the iPhone app link in the [main README](../README.md#documentation) opened this guide in Safari.
 The Xcode setup instructions and both on-device demo results were readable
 without zooming or scrolling sideways.

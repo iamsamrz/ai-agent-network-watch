@@ -1,0 +1,157 @@
+# Local dashboard and audit snapshots
+
+Monitor an app from a local audit file, without the HTTP collector. Run commands from the repository root unless a step says otherwise.
+
+## Local dashboard
+
+```sh
+ai-agent-network-watch dashboard
+```
+
+Open http://127.0.0.1:8765 in your browser. Select **Run red-team replay** to
+open four alerts and **Run healthy replay** to clear them. **Play full sequence**
+runs healthy, red-team, and healthy in order. **Download Markdown report**
+exports the currently displayed replay. You can also use
+`python3 watch.py dashboard` from a source checkout or set a different port
+with `dashboard --port 9000`.
+
+The dashboard stays on loopback. By default it shows only the bundled fictional
+replays. To monitor your own audit snapshots and keep incident history, run:
+
+```sh
+ai-agent-network-watch dashboard --policy policy.json --events current-events.jsonl \
+  --db watch-incidents.sqlite3 --interval 5
+```
+
+In **Live incident history**, the dashboard shows the most recent incidents,
+with active ones first, and provides a Markdown download per incident. The
+server checks snapshots even when the browser is closed. Use the same database
+and input paths on restart to reopen the same history. Replays do not create
+live incidents. Keep the SQLite file private because it contains application
+names, findings, and timestamps.
+
+Publish bounded snapshots atomically. A valid snapshot that no longer contains
+a finding clears its incident. An invalid or unavailable snapshot preserves the
+last state and displays a telemetry error. If you want JSON alerts on stdout,
+use the CLI's `--watch` mode below.
+
+## Connect a Python application
+
+Record your app's decisions at the point where it authorizes tool calls or
+network requests. The adapter records metadata and leaves execution and
+enforcement to your app.
+
+```python
+from network_watch_adapter import AuditAdapter
+
+audit = AuditAdapter("current-events.jsonl", "my-assistant")
+audit.heartbeat()  # Refresh periodically, even when the app is idle.
+audit.tool_call("inventory.read", outcome="allowed")
+audit.network_request("https://inventory.example.test/v1/items", outcome="allowed")
+```
+
+Use the same application name in your policy and start the dashboard with
+`--policy` and `--events` as shown above. The adapter publishes atomically and
+keeps up to 500 decision records from the last 300 seconds by default. Schedule
+heartbeats faster than the policy timeout. Each heartbeat republishes the
+snapshot and removes expired records. Use one adapter instance per snapshot.
+Starting a new adapter instance begins a new audit window when it first
+publishes, while the dashboard's SQLite history persists.
+
+Network records contain only the hostname and decision, with no request
+paths, credentials, headers, or bodies. Tool records contain the name and
+decision. Mark a failed decision as blocked only if your app actually denied
+it. The audit decision does not represent the eventual HTTP or tool response.
+
+### Run the sample app
+
+Install the wheel, then run these from the source archive directory:
+
+```sh
+python examples/adapter_sample.py --exercise --events sample-audit.jsonl
+ai-agent-network-watch dashboard --policy examples/adapter-policy.json \
+  --events sample-audit.jsonl --db sample-incidents.sqlite3
+```
+
+The sample reads fictional inventory and makes an allowed request to its own
+loopback fixture. Exercise mode also records a blocked write and a blocked
+request to a fictional external host. Only the local request is sent.
+**Live incident history** should show two alerts. In another terminal, rerun
+the sample without `--exercise` to publish the healthy snapshot and clear them.
+
+## Connect Linux scripts, Java, C++, or Lex/Flex
+
+The installed `record` command reads newline-delimited JSON from stdin, adds
+the configured app name and current UTC timestamps, and publishes the same
+bounded snapshots as the Python adapter. One producer process should own each
+output snapshot. Records use these exact shapes:
+
+```jsonl
+{"kind":"heartbeat"}
+{"kind":"tool_call","name":"inventory.read","outcome":"allowed"}
+{"kind":"egress","url":"https://inventory.example.test/items","outcome":"allowed"}
+```
+
+For long-running producers, flush each record and send a periodic heartbeat.
+The recorder exits with status 2 on invalid input and keeps the last snapshot
+successfully written. Network events store only the destination hostname.
+
+In the dashboard, choose **Language example** and select **Run language
+example**. The local dashboard runs the chosen bundled example and shows its
+two expected findings in the replay panels, with an optional Markdown download.
+Install the tools for the options you want to run: `sh` for Linux shell,
+`javac` and `java` for Java, `c++` for C++, and `flex` and `cc` for Lex/Flex.
+Each run uses an isolated temporary directory and fictional audit inputs.
+
+The source archive includes four producers in `examples/multilanguage/`. From
+that directory, choose a sample and pipe it into the recorder. The examples
+emit fictional metadata.
+
+```sh
+# Linux / POSIX shell
+sh emit.sh | ai-agent-network-watch record --app audit-demo --events audit.jsonl
+
+# Java (JDK 8 or newer)
+javac AuditDemo.java
+java -cp . AuditDemo | ai-agent-network-watch record --app audit-demo --events audit.jsonl
+
+# C++ (C++17 compiler)
+c++ -std=c++17 audit_demo.cpp -o audit-cpp
+./audit-cpp | ai-agent-network-watch record --app audit-demo --events audit.jsonl
+
+# Lex/Flex (Flex and a C compiler)
+flex -o audit_lex.c audit_lex.l
+cc audit_lex.c -o audit-lex
+./audit-lex < decisions.txt > decisions.jsonl
+ai-agent-network-watch record --app audit-demo --events audit.jsonl < decisions.jsonl
+```
+
+Start the dashboard with the sample policy and look for two alerts in **Live
+incident history**, one for the blocked tool and one for the blocked destination.
+Run it soon after producing the snapshot so the demo heartbeat is still fresh.
+
+```sh
+ai-agent-network-watch dashboard --policy policy.json --events audit.jsonl --db incidents.sqlite3
+```
+
+## Try it
+
+From the directory containing `examples/`, run both replays. In a source
+checkout, `python3 watch.py` also works in place of the installed command.
+
+```sh
+ai-agent-network-watch --policy examples/policy.json --events examples/healthy.jsonl --at 2026-01-01T12:00:10Z
+ai-agent-network-watch --policy examples/policy.json --events examples/red-team-replay.jsonl --at 2026-01-01T12:00:10Z --report replay.md
+```
+
+The healthy replay exits 0. The red-team replay exits 3 and reports an allowed write outside policy, a blocked external destination, a guardrail block, and a stale heartbeat. The optional Markdown report lists the findings and recorded outcomes. Invalid data exits 2.
+
+## Continuous monitoring
+
+```sh
+ai-agent-network-watch --policy policy.json --events current-events.jsonl --watch 5
+```
+
+Use your application gateway, tool runtime, or network proxy to produce JSON Lines in the sample format. Record app identity and allowed or blocked outcomes at the source. Write heartbeats even when an application is idle. The monitor uses exact tool names and exact hostnames, and reloads the event snapshot every polling interval. Publish bounded snapshots with an atomic file replacement. Keep the latest heartbeat for each app and the audit events you want to keep under review. Removing an event can clear its finding, so archive events separately for investigation.
+
+The watcher emits one record when a finding opens and another when it clears. On a malformed or unavailable snapshot it reports the error on stderr, retains the last findings, and retries. Keep the input and policy files writable only by trusted producers. The prototype trusts reported identity, destination, timestamp, and outcome. It does not inspect raw prompts, verify log provenance, or enforce policy.
