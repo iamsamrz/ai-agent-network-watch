@@ -49,7 +49,7 @@ then install it in your virtual environment. The archive on the same release
 page contains the fictional sample files in `examples/`.
 
 ```sh
-python -m pip install ./ai_agent_network_watch-1.10.0-py3-none-any.whl
+python -m pip install ./ai_agent_network_watch-1.11.0-py3-none-any.whl
 ai-agent-network-watch --help
 ```
 
