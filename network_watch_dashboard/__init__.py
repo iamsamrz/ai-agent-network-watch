@@ -1,7 +1,7 @@
 """Serve fictional replays and optional local live monitoring on loopback."""
 import argparse
 from base64 import b64encode
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +11,7 @@ import re
 import sqlite3
 from pathlib import Path
 import sys
-from threading import Lock
+from threading import Lock, Thread
 from urllib.parse import parse_qs
 
 from ai_agent_network_watch import evaluate, read_policy, render_report, timestamp
@@ -24,6 +24,8 @@ from network_watch_dashboard.languages import PROGRAMS, run_language
 ROOT = Path(__file__).resolve().parent
 SAMPLES = ROOT / "samples"
 REPLAY_TIME = timestamp("2026-01-01T12:00:10Z")
+EVENTS_PATH = "/api/collector/events"
+HOSTNAME = re.compile(r"(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
 REPLAYS = {"/api/healthy": "healthy", "/api/red-team": "red-team-replay"}
 # Look up download names so request text never reaches a response header.
 LANGUAGE_DOWNLOADS = {name: f"{name}-example.md" for name in PROGRAMS}
@@ -64,7 +66,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path, _, query = self.path.partition("?")
-        if self.path == "/api/collector/events":
+        if self.path == EVENTS_PATH:
             self.collect_event()
             return
         if not self.dashboard_authorized():
@@ -171,13 +173,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         self.json_response(result)
 
+    def event_host_allowed(self):
+        return self.headers.get("Host") == self.local_host
+
     def collect_event(self):
         collector = getattr(self.server, "collector", None)
         if collector is None:
             self.send_error(404)
             return
-        if self.headers.get("Host") != self.local_host or self.headers.get("Origin") is not None:
-            self.send_error(403, "Use a local collector client")
+        if not self.event_host_allowed() or self.headers.get("Origin") is not None:
+            self.send_error(403, "Use a collector client with the configured address")
             return
         length = self.headers.get("Content-Length", "")
         if (not re.fullmatch(r"[1-9][0-9]{0,3}", length) or int(length) > 4096
@@ -376,6 +381,39 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+class IntakeHandler(DashboardHandler):
+    """Accept collector events and refuse everything else, including the dashboard."""
+
+    timeout = 10  # Drop clients that connect and stop sending.
+
+    def parse_request(self):
+        # Refuse here so no current or future dashboard route is reachable on this port.
+        if not super().parse_request():
+            return False
+        if self.command != "POST" or self.path != EVENTS_PATH:
+            self.send_error(404)
+            return False
+        return True
+
+    def event_host_allowed(self):
+        name, _, port = self.headers.get("Host", "").partition(":")
+        return name.lower() == self.server.intake_host and re.fullmatch(r"[0-9]{0,5}", port) is not None
+
+
+@contextmanager
+def intake_server(bind, port, host, collector):
+    with ThreadingHTTPServer((bind, port), IntakeHandler) as server:
+        server.collector = collector
+        server.intake_host = host
+        worker = Thread(target=server.serve_forever, name="collector-intake")
+        worker.start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+            worker.join()
+
+
 def _read_secret(name, default=""):
     """Read a secret from an optional mounted UTF-8 file."""
     filename = os.environ.get(name + "_FILE")
@@ -400,11 +438,24 @@ def main(argv):
     parser.add_argument("--collector-policy", type=Path, help="Enable HTTP collection using this policy")
     parser.add_argument("--collector-retention-seconds", type=int, default=DEFAULT_RETENTION_SECONDS,
                         help="Collector event retention in seconds (default: 30 days)")
+    parser.add_argument("--intake-port", type=int,
+                        help="Also accept events, and nothing else, on this port. Put a TLS proxy in front of it")
+    parser.add_argument("--intake-host", help="Hostname that remote apps use to reach the intake port")
     parser.add_argument("--db", type=Path, default=Path("watch-incidents.sqlite3"))
     parser.add_argument("--interval", type=int, default=5, help="Live polling interval in seconds")
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
+    if (args.intake_port is None) != (args.intake_host is None):
+        parser.error("--intake-port and --intake-host must be specified together")
+    if args.intake_port is not None:
+        if not args.collector_policy:
+            parser.error("--intake-port requires --collector-policy")
+        if not 0 <= args.intake_port <= 65535:
+            parser.error("--intake-port must be between 0 and 65535")
+        args.intake_host = args.intake_host.lower()
+        if not HOSTNAME.fullmatch(args.intake_host):
+            parser.error("--intake-host must be a hostname without a scheme, port or path")
     if (args.events is None) != (args.policy is None):
         parser.error("--events and --policy must be specified together")
     if args.interval < 1:
@@ -460,8 +511,12 @@ def main(argv):
             reminders = (RecurrenceReminders(collector, int(reminder_port), reminder_token, monitor_url, username)
                          if reminder_port else nullcontext())
             server.reminders = reminders if reminder_port else None
-            with reminders:
+            intake = (intake_server(bind, args.intake_port, args.intake_host, collector)
+                      if args.intake_port is not None else nullcontext())
+            with reminders, intake as intake_http:
                 print(f"Dashboard: {monitor_url}", flush=True)
+                if intake_http:
+                    print(f"Event intake: http://{bind}:{intake_http.server_port} for {args.intake_host}", flush=True)
                 server.serve_forever()
     except KeyboardInterrupt:
         return 0

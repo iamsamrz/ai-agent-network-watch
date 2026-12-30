@@ -269,6 +269,27 @@ python examples/queued_collector_demo.py --app change-review-app --queue change-
 The collector timeline shows the four saved decisions. Running the two
 flush-only commands again leaves the same events in the timeline.
 
+### Event-only intake port
+
+`--intake-port` opens a second port that accepts `POST /api/collector/events`
+and returns 404 for everything else, including the dashboard. It is off by
+default and prepares the collector to receive events from other machines:
+
+```sh
+ai-agent-network-watch dashboard --collector-policy examples/collector-policy.json \
+  --intake-port 8768 --intake-host collector.example.internal
+```
+
+Apps must address the collector by the `--intake-host` name and still need
+their own token. **The port uses plain HTTP, so never expose it directly to a
+network.** It listens on `127.0.0.1` and needs a TLS proxy in front of it. With
+`--container-network` it listens on the container network, so do not publish it.
+The Python HTTP adapter does not support remote collectors yet.
+
+Events can carry a `sent_at` time up to five minutes ahead of the collector's
+clock, so a small clock difference does not hold up an app's queue. Later times
+are rejected with HTTP 422.
+
 ### Sensitive fields and retention
 
 Collector events can include an optional `context` object. The collector
