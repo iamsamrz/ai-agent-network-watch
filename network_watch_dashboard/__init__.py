@@ -25,6 +25,8 @@ ROOT = Path(__file__).resolve().parent
 SAMPLES = ROOT / "samples"
 REPLAY_TIME = timestamp("2026-01-01T12:00:10Z")
 REPLAYS = {"/api/healthy": "healthy", "/api/red-team": "red-team-replay"}
+# Look up download names so request text never reaches a response header.
+LANGUAGE_DOWNLOADS = {name: f"{name}-example.md" for name in PROGRAMS}
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
@@ -293,7 +295,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.json_response(data)
             return
         if export and collector:
-            report = collector.incident(int(export[1]))
+            incident_id = int(export[1])
+            report = collector.incident(incident_id)
             if report is None:
                 self.send_error(404)
                 return
@@ -301,7 +304,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             data = markdown(report) if is_markdown else json.dumps(report, indent=2) + "\n"
             content_type = "text/markdown" if is_markdown else "application/json"
             self.respond(data.encode(), f"{content_type}; charset=utf-8",
-                         f"collector-incident-{export[1]}.{export[2]}")
+                         f"collector-incident-{incident_id}.{'md' if is_markdown else 'json'}")
             return
         filename = None
         incident_page = re.fullmatch(r"/incidents/[1-9][0-9]{0,17}", self.path)
@@ -328,7 +331,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if report is None:
                 self.send_error(404)
                 return
-            filename = f"{name}-example.md"
+            filename = LANGUAGE_DOWNLOADS[name]
             content_type = "text/markdown; charset=utf-8"
             payload = report.encode()
         else:
@@ -360,6 +363,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         if filename:
+            # Restrict download names to safe ASCII and strip header delimiters.
+            filename = re.sub(r"[^A-Za-z0-9_.-]", "_", filename)
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header(
@@ -369,6 +374,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
         )
         self.end_headers()
         self.wfile.write(payload)
+
+
+def _read_secret(name, default=""):
+    """Read a secret from an optional mounted UTF-8 file."""
+    filename = os.environ.get(name + "_FILE")
+    if filename:
+        if name in os.environ:
+            raise ValueError(f"Set only one of {name} and {name}_FILE")
+        return Path(filename).read_text(encoding="utf-8").rstrip("\r\n")
+    return os.environ.get(name, default)
 
 
 def main(argv):
@@ -422,7 +437,7 @@ def main(argv):
         )
         collector = None
         if args.collector_policy:
-            tokens = json.loads(os.environ.get("WATCH_COLLECTOR_TOKENS", "{}"))
+            tokens = json.loads(_read_secret("WATCH_COLLECTOR_TOKENS", "{}"))
             collector = Collector(
                 args.db, read_policy(args.collector_policy), tokens, args.collector_retention_seconds,
             )

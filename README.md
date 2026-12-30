@@ -4,15 +4,15 @@
 
 **See what your AI did, why it was flagged, and what to check next.**
 
-[Run the WhyFlagged demo](https://www.samzemeer.com/agent-network-watch/#live-demo) · [Try the live WhyFlagged walkthrough](https://www.samzemeer.com/agent-network-watch/#walkthrough) to see why a stock lookup can be allowed while an outside website connection still needs review.
+[Run the WhyFlagged demo](https://whyflagged.com/agent-network-watch/#live-demo) · [Try the live WhyFlagged walkthrough](https://whyflagged.com/agent-network-watch/#walkthrough) to see why a stock lookup can be allowed while an outside website connection still needs review.
 
-[Website approved](https://www.samzemeer.com/agent-network-watch/?scenario=approved#live-demo) · [Website unapproved](https://www.samzemeer.com/agent-network-watch/?scenario=unapproved#live-demo)
+[Website approved](https://whyflagged.com/agent-network-watch/?scenario=approved#live-demo) · [Website unapproved](https://whyflagged.com/agent-network-watch/?scenario=unapproved#live-demo)
 
 Monitor tool use, network destinations, guardrail decisions, and telemetry health for AI applications. The fictional red-team replay is a set of audit records. The blue-team monitor compares them with a per-application policy and emits JSON alerts. It never sends network traffic or executes a recorded tool call.
 
 ## Pilot enquiry
 
-[Discuss a WhyFlagged pilot](https://www.samzemeer.com/agent-network-watch/#pilot)
+[Discuss a WhyFlagged pilot](https://whyflagged.com/agent-network-watch/#pilot)
 to tell us about your organisation and what you’d like to test.
 
 On December 29, 2026, a test enquiry submitted from the live form was sent
@@ -29,7 +29,7 @@ Gmail inbox with test reference `WF-README-1229-A`.
 
 ## iPhone Safari verification
 
-[Monitor](https://www.samzemeer.com/agent-network-watch/#incident-monitor) · [Timeline](https://www.samzemeer.com/agent-network-watch/#defense-preview) · [Policy Lab](https://www.samzemeer.com/agent-network-watch/#policy-lab)
+[Monitor](https://whyflagged.com/agent-network-watch/#incident-monitor) · [Timeline](https://whyflagged.com/agent-network-watch/#defense-preview) · [Policy Lab](https://whyflagged.com/agent-network-watch/#policy-lab)
 
 Verified by Samar in Safari on a physical iPhone on December 28, 2026.
 
@@ -174,7 +174,7 @@ reads are local, and the Compose port is published on loopback.
 
 ### Agent Action Monitor
 
-[Replay a staging tool incident](https://www.samzemeer.com/agent-network-watch/#agent-action-monitor)
+[Replay a staging tool incident](https://whyflagged.com/agent-network-watch/#agent-action-monitor)
 or run the staging sample from a source checkout:
 
 ```sh
