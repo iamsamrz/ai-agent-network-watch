@@ -7,8 +7,7 @@ optional setup adds a TLS proxy so apps on other machines can send events too.
 - The proxy refuses any machine without a certificate you trust. The collector then checks the app's own token.
 - That port accepts events only. The dashboard stays on `127.0.0.1` of the collector machine.
 
-You need Docker Compose 2.24 or later and `openssl` on the collector machine, and a
-hostname for the collector that app machines can resolve. The examples use
+You need Docker Compose and `openssl` on the collector machine, and a hostname for the collector that app machines can resolve. The examples use
 `collector.example.internal` and an app machine called `inventory-host`.
 
 ## 1. Create or supply certificates
@@ -98,9 +97,8 @@ They stay queued on the app machine while you fix the problem.
 | --- | --- |
 | `failure` is `network` | Wrong address, a firewall, or the proxy is stopped |
 | `failure` is `tls` | An expired or untrusted certificate, a hostname that does not match, or a wrong clock |
-| `failure` is `server` | The proxy is running but the collector is not |
+| `failure` is `server` | The collector is stopped, or `WATCH_INTAKE_HOST` differs from the hostname in the app's URL |
 | `DeliveryRejectedError` 401 | Wrong app token, or an app that is not in the policy |
-| `DeliveryRejectedError` 403 | `WATCH_INTAKE_HOST` differs from the hostname in the app's URL |
 | `DeliveryRejectedError` 422 | The app machine's clock is more than five minutes ahead |
 
 ## Renew certificates
