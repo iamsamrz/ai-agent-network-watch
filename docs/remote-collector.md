@@ -119,11 +119,20 @@ renewing the collector certificate, run:
 docker compose -f compose.yaml -f compose.remote.yaml restart proxy
 ```
 
+## Replace an app token
+
+An app can have two active tokens during a planned change. Follow
+[Replace an app token](../README.md#replace-an-app-token), and recreate the collector with:
+
+```sh
+docker compose -f compose.yaml -f compose.remote.yaml up -d watch
+```
+
 ## Remove an app machine
 
 Certificates cannot be revoked one at a time. If a machine is lost or compromised,
-replace the token for every app it ran and recreate the collector, which stops it from
-sending events. To stop it connecting at all, create a new authority in a new folder
+replace the token for every app it ran outright and recreate the collector, which stops
+it from sending events. Do not keep the old token alongside the new one in this case. To stop it connecting at all, create a new authority in a new folder
 and reissue the certificates for the machines you keep.
 
 ## Limits

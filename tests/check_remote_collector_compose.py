@@ -169,6 +169,37 @@ def main():
                 raise AssertionError("The plain HTTP intake port is published")
             verify(certs, other_certs, root, token, 8443, stored,
                    lambda service: compose("stop", service), lambda service: compose("start", service))
+
+            # Follow the documented token replacement while the proxy keeps running.
+            replacement = secrets.token_urlsafe(32)
+            tokens = json.loads(environment["WATCH_COLLECTOR_TOKENS"])
+            expected = stored()
+            for accepted, app_token in (([replacement, token], token), ([replacement, token], replacement),
+                                        (replacement, replacement)):
+                environment["WATCH_COLLECTOR_TOKENS"] = json.dumps({**tokens, APP: accepted})
+                compose("up", "-d", "watch")
+                app = HTTPAuditAdapter(
+                    root / "main.db", APP, app_token, collector_url=f"https://{HOST}:8443", retry_delay=0,
+                    ca_file=certs / "authority/ca.pem", client_cert=certs / "apps/app-one/client.pem",
+                    client_key=certs / "apps/app-one/client.key")
+                expected.append(app.tool_call("inventory.read", outcome="allowed"))
+                deadline = time.monotonic() + 45
+                while app.flush().pending:
+                    assert time.monotonic() < deadline, "Delivery did not recover after a token change"
+                    time.sleep(0.5)
+                assert stored() == expected
+            stale = HTTPAuditAdapter(
+                root / "stale.db", APP, token, collector_url=f"https://{HOST}:8443", retry_delay=0,
+                ca_file=certs / "authority/ca.pem", client_cert=certs / "apps/app-one/client.pem",
+                client_key=certs / "apps/app-one/client.key")
+            stale.tool_call("inventory.read", outcome="allowed")
+            try:
+                stale.flush()
+            except DeliveryRejectedError as error:
+                assert error.status == 401
+            else:
+                raise AssertionError("The replaced token still works")
+            print("Replaced an app token without losing events; the old token no longer works.")
         except BaseException:
             compose("logs", "--no-color", "--tail", "60")
             raise

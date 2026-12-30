@@ -31,9 +31,14 @@ class Collector:
         self.stop_cleanup = Event()
         self.cleanup_worker = Thread(target=self.cleanup_loop, name="collector-retention")
         if not isinstance(tokens, dict) or tokens.keys() != policy.keys():
-            raise ValueError("collector needs one token per policy app")
-        if any(not isinstance(token, str) or not re.fullmatch(r"[!-~]{32,256}", token)
-               for token in tokens.values()) or len(set(tokens.values())) != len(tokens):
+            raise ValueError("collector needs a token for each policy app")
+        # An app has one token, or two while the old one is being replaced.
+        tokens = {app: [value] if isinstance(value, str) else value for app, value in tokens.items()}
+        if any(not isinstance(value, list) or not 1 <= len(value) <= 2 for value in tokens.values()):
+            raise ValueError("collector needs one token per app, or a list of two while replacing one")
+        every = [token for value in tokens.values() for token in value]
+        if (any(not isinstance(token, str) or not re.fullmatch(r"[!-~]{32,256}", token) for token in every)
+                or len(set(every)) != len(every)):
             raise ValueError("collector tokens must be distinct and contain 32–256 printable ASCII characters")
         self.database, self.policy, self.tokens = database, policy, tokens
         self.dropped = Counter()
@@ -129,10 +134,10 @@ class Collector:
         return db
 
     def authorized(self, app, authorization):
-        token = self.tokens.get(app)
-        return token is not None and compare_digest(
-            authorization.encode("utf-8"), f"Bearer {token}".encode("ascii")
-        )
+        supplied = authorization.encode("utf-8")
+        # Compare every token so timing does not show which one matched.
+        return any([compare_digest(supplied, f"Bearer {token}".encode("ascii"))
+                    for token in self.tokens.get(app, ())])
 
     def record(self, event):
         fields = ("app", "event_id", "request_id", "kind", "target", "outcome")

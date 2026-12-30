@@ -306,6 +306,27 @@ python examples/queued_collector_demo.py --app change-review-app --queue change-
 The collector timeline shows the four saved decisions. Running the two
 flush-only commands again leaves the same events in the timeline.
 
+### Replace an app token
+
+An app can have two active tokens while you replace one, so it never has to stop
+sending. List the new and old tokens for that app:
+
+```json
+{"inventory-app": ["<new token>", "<old token>"], "change-review-app": "<token>"}
+```
+
+1. Add the new token next to the old one in `WATCH_COLLECTOR_TOKENS`, or in the
+   file named by `WATCH_COLLECTOR_TOKENS_FILE`, and restart the collector. With
+   Compose, `docker compose up -d watch` recreates it with the new value.
+2. Restart the app with the new token. Queue files do not contain tokens, so
+   queued events are sent with the new one.
+3. Remove the old token and restart the collector again.
+
+Events queue in the Python HTTP adapter while the collector restarts. An app that
+still uses the old token after step 3 gets HTTP 401 and keeps its events queued
+until it has the new one. **If a token was exposed, skip the overlap:** replace it
+outright, because the old token works for as long as it is listed.
+
 ### Event-only intake port
 
 `--intake-port` opens a second port that accepts `POST /api/collector/events`
