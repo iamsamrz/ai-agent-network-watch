@@ -184,7 +184,7 @@ class HTTPSAdapterTests(unittest.TestCase):
 
             for _ in range(3):
                 adapter.guardrail("demo.guard", outcome="blocked")
-            server.answers = [(503, b""), (201, b" " * 20_000)]
+            server.answers = [(503, b""), (201, b" " * 20_000 + b"x")]
             with patch("network_watch_adapter.sleep") as delay:
                 self.assertEqual(adapter.flush(), DeliveryResult(3, 0))
             self.assertEqual(delay.call_count, 1)  # Only the 503 needs a retry.
