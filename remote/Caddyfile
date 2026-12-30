@@ -1,0 +1,29 @@
+# TLS proxy for remote apps. It forwards only to the event-only intake port.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		protocols h1
+		max_header_size 16KB
+		timeouts {
+			read_header 10s
+			read_body 10s
+			idle 2m
+		}
+	}
+}
+
+https://{$WATCH_INTAKE_HOST}:8443 {
+	tls /certs/collector.pem /certs/collector.key {
+		protocols tls1.2 tls1.3
+		client_auth {
+			mode require_and_verify
+			trust_pool file /certs/client-ca.pem
+		}
+	}
+	request_body {
+		max_size 4KB
+	}
+	reverse_proxy watch:8768
+}
