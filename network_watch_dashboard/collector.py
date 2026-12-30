@@ -14,6 +14,8 @@ from ai_agent_network_watch import decision_code, timestamp, validate_policy
 from network_watch_adapter import IDENTIFIER, TARGET
 
 
+# Remote clocks drift. Accept a small lead instead of stalling the sender's queue.
+MAX_CLOCK_LEAD = timedelta(minutes=5)
 KINDS = {"tool_call", "egress", "guardrail"}
 
 
@@ -159,8 +161,8 @@ class Collector:
             sent_at = timestamp(event["sent_at"]).astimezone(timezone.utc) if "sent_at" in event else None
         except (ValueError, OverflowError):
             raise ValueError("sent_at must be a valid timestamp with a time zone") from None
-        if sent_at is not None and sent_at > now:
-            raise ValueError("sent_at cannot be in the future")
+        if sent_at is not None and sent_at > now + MAX_CLOCK_LEAD:
+            raise ValueError("sent_at cannot be more than 5 minutes in the future")
         sent_at = sent_at.isoformat() if sent_at is not None else None
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -236,7 +238,8 @@ class Collector:
                 "app_stale": int(received is None or (now - received).total_seconds() > rule["heartbeat_seconds"]),
             }
             if event and event["sent_at"] is not None:
-                samples["event_lag_seconds"] = (received - timestamp(event["sent_at"])).total_seconds()
+                samples["event_lag_seconds"] = max(
+                    0.0, (received - timestamp(event["sent_at"])).total_seconds())
             for name, value in samples.items():
                 series[name][2].append(f'{{app={label(app)}}} {value}')
         series["retention_errors_total"][2].append(f' {drops["cleanup_failed"]}')
