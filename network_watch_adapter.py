@@ -1,23 +1,26 @@
 """Record decision metadata for the AI Agent Network Watch dashboard."""
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from http.client import HTTPConnection, HTTPException
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 import json
 from math import isfinite
 import os
 import re
 import sqlite3
+import ssl
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 from time import sleep
+from typing import Optional
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 
 IDENTIFIER = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}")
 TARGET = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,253}")
+HOSTNAME = re.compile(r"(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
 
 
 def _hostname(url):
@@ -120,22 +123,34 @@ class DeliveryRejectedError(RuntimeError):
 class DeliveryResult:
     acknowledged: int
     pending: int
+    # Why delivery stopped early: "network", "tls" or "server". None if it did not.
+    failure: Optional[str] = field(default=None, compare=False)
+
+
+def _refuse_encrypted_key():
+    # Without this, OpenSSL would stop and ask for a passphrase on the terminal.
+    raise ValueError("client_key must not need a passphrase")
 
 
 class HTTPAuditAdapter:
-    """Queue metadata to SQLite and explicitly drain it to the loopback collector."""
+    """Queue metadata to SQLite and explicitly drain it to a collector.
+
+    Plain HTTP is limited to 127.0.0.1. Other machines need an https:// URL, and
+    the collector's certificate and hostname are always checked.
+    """
 
     def __init__(self, path, app, token, *, collector_url="http://127.0.0.1:8765",
-                 max_events=10_000, max_attempts=3, timeout=2.0, retry_delay=0.25):
+                 max_events=10_000, max_attempts=3, timeout=2.0, retry_delay=0.25,
+                 ca_file=None, client_cert=None, client_key=None):
         if not isinstance(app, str) or not app.strip() or len(app) > 128:
             raise ValueError("app must be a nonempty name of at most 128 characters")
         if not isinstance(token, str) or not re.fullmatch(r"[!-~]{32,256}", token):
             raise ValueError("token must contain 32 to 256 printable ASCII characters")
-        endpoint = urlsplit(collector_url if isinstance(collector_url, str) else "")
-        if (endpoint.scheme != "http" or endpoint.netloc != f"127.0.0.1:{endpoint.port}"
-                or not endpoint.port or endpoint.path not in ("", "/")
-                or endpoint.query or endpoint.fragment):
-            raise ValueError("collector URL must be http://127.0.0.1:<port>")
+        self.secure, self.host, self.port = self._endpoint(collector_url)
+        if not self.secure and (ca_file or client_cert or client_key):
+            raise ValueError("certificate options need an https:// collector URL")
+        if (client_cert is None) != (client_key is None):
+            raise ValueError("client_cert and client_key must be specified together")
         if type(max_events) is not int or max_events < 1:
             raise ValueError("max_events must be a positive integer")
         if type(max_attempts) is not int or not 1 <= max_attempts <= 10:
@@ -146,7 +161,13 @@ class HTTPAuditAdapter:
             raise ValueError("timeout must be in (0, 30] and retry_delay in [0, 5] seconds")
 
         self.path = Path(path).resolve()
-        self.app, self.port, self.token = app, endpoint.port, token
+        self.app, self.token = app, token
+        self.ca_file, self.client_cert, self.client_key = ca_file, client_cert, client_key
+        if self.secure:
+            try:
+                self._tls_context()
+            except OSError as error:
+                raise ValueError(f"certificate files could not be loaded: {error}") from None
         self.max_events, self.max_attempts = max_events, max_attempts
         self.timeout, self.retry_delay = timeout, retry_delay
         self.flush_lock = Lock()
@@ -156,17 +177,51 @@ class HTTPAuditAdapter:
             pass
         else:
             os.close(fd)
+        # A remote queue stores its full address in the port column. This keeps local
+        # queue files unchanged and makes any change of collector a mismatch.
+        address = f"https://{self.host}:{self.port}" if self.secure else self.port
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE TABLE IF NOT EXISTS queue_owner (id INTEGER PRIMARY KEY, app TEXT, port INTEGER)")
-            db.execute("INSERT OR IGNORE INTO queue_owner VALUES (1, ?, ?)", (app, self.port))
-            if db.execute("SELECT app, port FROM queue_owner WHERE id = 1").fetchone() != (app, self.port):
+            db.execute("INSERT OR IGNORE INTO queue_owner VALUES (1, ?, ?)", (app, address))
+            if db.execute("SELECT app, port FROM queue_owner WHERE id = 1").fetchone() != (app, address):
                 raise ValueError("queue belongs to a different app or collector address")
             db.execute("""CREATE TABLE IF NOT EXISTS queued_event (
                 sequence INTEGER PRIMARY KEY,
                 event_id TEXT NOT NULL UNIQUE,
                 payload BLOB NOT NULL
             )""")
+
+    @staticmethod
+    def _endpoint(url):
+        message = "collector URL must be http://127.0.0.1:<port> or https://<hostname>[:<port>]"
+        try:
+            endpoint = urlsplit(url if isinstance(url, str) else "")
+            port = endpoint.port
+        except ValueError:
+            raise ValueError(message) from None
+        if endpoint.path not in ("", "/") or endpoint.query or endpoint.fragment or port == 0:
+            raise ValueError(message)
+        if endpoint.scheme == "http" and port and endpoint.netloc == f"127.0.0.1:{port}":
+            return False, "127.0.0.1", port
+        host = endpoint.hostname or ""
+        if (endpoint.scheme == "https" and HOSTNAME.fullmatch(host)
+                and endpoint.netloc.lower() in (host, f"{host}:{port}")):
+            return True, host, port or 443
+        raise ValueError(message)
+
+    def _tls_context(self):
+        context = ssl.create_default_context(cafile=self.ca_file)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        if self.client_cert is not None:
+            context.load_cert_chain(self.client_cert, self.client_key, password=_refuse_encrypted_key)
+        return context
+
+    def _connection(self):
+        if self.secure:
+            # Load the files on every flush so renewed certificates need no restart.
+            return HTTPSConnection(self.host, self.port, timeout=self.timeout, context=self._tls_context())
+        return HTTPConnection("127.0.0.1", self.port, timeout=self.timeout)
 
     def _connect(self):
         return sqlite3.connect(self.path)
@@ -212,39 +267,66 @@ class HTTPAuditAdapter:
         if type(limit) is not int or limit < 1:
             raise ValueError("flush limit must be a positive integer")
         acknowledged = 0
+        failure = None
         with self.flush_lock:
-            for _ in range(limit):
-                with closing(self._connect()) as db:
-                    row = db.execute("SELECT event_id, payload FROM queued_event ORDER BY sequence LIMIT 1").fetchone()
-                if row is None or not self._deliver(*row):
-                    break
-                with closing(self._connect()) as db, db:
-                    acknowledged += db.execute(
-                        "DELETE FROM queued_event WHERE event_id = ?", (row[0],)
-                    ).rowcount
-        return DeliveryResult(acknowledged, self.pending_count())
+            if self.pending_count() == 0:
+                return DeliveryResult(0, 0)
+            try:
+                connection = self._connection()
+            except (OSError, ValueError):
+                return DeliveryResult(0, self.pending_count(), "tls")
+            with closing(connection):
+                for _ in range(limit):
+                    with closing(self._connect()) as db:
+                        row = db.execute(
+                            "SELECT event_id, payload FROM queued_event ORDER BY sequence LIMIT 1"
+                        ).fetchone()
+                    if row is None:
+                        break
+                    failure = self._deliver(connection, *row)
+                    if failure:
+                        break
+                    with closing(self._connect()) as db, db:
+                        acknowledged += db.execute(
+                            "DELETE FROM queued_event WHERE event_id = ?", (row[0],)
+                        ).rowcount
+        return DeliveryResult(acknowledged, self.pending_count(), failure)
 
-    def _deliver(self, event_id, payload):
+    def _deliver(self, connection, event_id, payload):
+        """Return None once the collector has the event, or why it could not be sent."""
         for attempt in range(self.max_attempts):
-            with closing(HTTPConnection("127.0.0.1", self.port, timeout=self.timeout)) as connection:
-                try:
-                    connection.request("POST", "/api/collector/events", payload, {
-                        "Content-Type": "application/json",
-                        "Authorization": f"Bearer {self.token}",
-                    })
-                    with connection.getresponse() as response:
-                        status = response.status
-                        if status in (200, 201):
-                            accepted = json.loads(response.read(8192))
-                            if isinstance(accepted, dict) and accepted.get("event_id") == event_id:
-                                return True
-                        elif status not in (408, 429) and not 500 <= status < 600:
-                            raise DeliveryRejectedError(status, event_id)
-                except (OSError, HTTPException, ValueError):
-                    pass
+            try:
+                # http.client reconnects by itself if the last response closed the connection.
+                connection.request("POST", "/api/collector/events", payload, {
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {self.token}",
+                })
+                with connection.getresponse() as response:
+                    status = response.status
+                    if status in (200, 201):
+                        accepted = json.loads(response.read(8192))
+                        if isinstance(accepted, dict) and accepted.get("event_id") == event_id:
+                            if not response.isclosed():
+                                connection.close()  # Unread data must not reach the next event.
+                            return None
+                    elif status not in (408, 429) and not 500 <= status < 600:
+                        raise DeliveryRejectedError(status, event_id)
+                failure = "server"
+            except ssl.SSLError as error:
+                # Python versions differ in how they report a link dropped mid-handshake.
+                dropped = (isinstance(error, (ssl.SSLEOFError, ssl.SSLZeroReturnError))
+                           or error.reason == "UNEXPECTED_EOF_WHILE_READING")
+                if not dropped:
+                    return "tls"  # Retrying straight away cannot fix a certificate.
+                failure = "network"
+            except (OSError, HTTPException):
+                failure = "network"
+            except ValueError:
+                failure = "server"
+            connection.close()
             if attempt + 1 < self.max_attempts:
                 sleep(min(5, self.retry_delay * 2 ** attempt))
-        return False
+        return failure
 
 def record_stream(stream, audit):
     """Accept metadata-only records from a language-neutral JSON Lines stream."""
