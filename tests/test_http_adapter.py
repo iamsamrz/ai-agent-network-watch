@@ -96,6 +96,42 @@ class HTTPAdapterTests(unittest.TestCase):
             self.assertEqual(len({row["request_id"] for row in rows}), 1)
             self.assertEqual([attempts[event_id] for event_id in ids], [2, 1])
 
+    def test_replacing_a_token_loses_no_events_even_if_the_old_one_is_removed_first(self):
+        policy = read_policy(EXAMPLES / "collector-policy.json")
+        old, new = TOKENS["inventory-app"], "n" * 32
+        sent = []
+
+        def deliver(accepted, token):
+            """Restart the collector with these tokens, then send one event from a restarted app."""
+            with ThreadingHTTPServer(("127.0.0.1", port), DashboardHandler) as server:
+                server.collector = Collector(self.directory / "rotation.db", policy, dict(TOKENS, **{
+                    "inventory-app": accepted}))
+                worker = Thread(target=server.serve_forever)
+                worker.start()
+                try:
+                    app = HTTPAuditAdapter(self.directory / "rotation-queue.db", "inventory-app", token,
+                                           collector_url=f"http://127.0.0.1:{port}", retry_delay=0)
+                    sent.append(app.tool_call("inventory.read", outcome="allowed"))
+                    try:
+                        return app.flush()
+                    except DeliveryRejectedError as error:
+                        return error.status, app.pending_count()
+                finally:
+                    server.shutdown()
+                    worker.join()
+                    stored[:] = [row["event_id"] for row in reversed(server.collector.timeline())]
+
+        stored = []
+        with ThreadingHTTPServer(("127.0.0.1", 0), DashboardHandler) as reserved:
+            port = reserved.server_port
+        self.assertEqual(deliver(old, old), DeliveryResult(1, 0))
+        self.assertEqual(deliver([new, old], old), DeliveryResult(1, 0))
+        self.assertEqual(deliver([new, old], new), DeliveryResult(1, 0))
+        self.assertEqual(deliver([new, old], TOKENS["change-review-app"]), (401, 1))
+        self.assertEqual(deliver(new, old), (401, 2))
+        self.assertEqual(deliver([new], new), DeliveryResult(3, 0))
+        self.assertEqual(stored, sent)
+
     def test_validation_queue_limit_and_safe_metadata(self):
         adapter = self.adapter(max_events=1)
         event_id = adapter.network_request("https://user:secret@host.invalid/x?token=secret", outcome="allowed")

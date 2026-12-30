@@ -464,7 +464,11 @@ class CollectorTests(unittest.TestCase):
             Collector(self.database, self.policy, TOKENS, 0)
 
     def test_configuration_validation(self):
-        for tokens in ({}, [], dict.fromkeys(TOKENS, "x" * 32), dict(TOKENS, **{"inventory-app": "short"})):
+        old = TOKENS["inventory-app"]
+        for tokens in ({}, [], dict.fromkeys(TOKENS, "x" * 32), dict(TOKENS, **{"inventory-app": "short"}),
+                       *(dict(TOKENS, **{"inventory-app": value}) for value in (
+                           [], None, {}, [old, "short"], [old, old], [old, None], [old, TOKENS["change-review-app"]],
+                           [old, "c" * 32, "d" * 32]))):
             with self.subTest(tokens=tokens), self.assertRaises(ValueError):
                 Collector(self.database, self.policy, tokens)
         with patch.dict("os.environ", {"WATCH_COLLECTOR_TOKENS": "{}"}):
