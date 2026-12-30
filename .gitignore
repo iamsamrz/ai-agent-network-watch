@@ -7,3 +7,4 @@ coverage.json
 build/
 dist/
 *.egg-info/
+/certs/

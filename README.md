@@ -250,8 +250,9 @@ URLs are excluded from the queue.
 
 Plain HTTP works only with a collector on `127.0.0.1`. To reach a collector on
 another machine, use an `https://` URL. This needs a TLS proxy in front of the
-collector's [event-only intake port](#event-only-intake-port). WhyFlagged does
-not include a proxy setup yet.
+collector's [event-only intake port](#event-only-intake-port). The
+[remote collector guide](docs/remote-collector.md) sets one up with Docker
+Compose and creates the certificates.
 
 ```python
 audit = HTTPAuditAdapter(
@@ -320,8 +321,7 @@ Apps must address the collector by the `--intake-host` name and still need
 their own token. **The port uses plain HTTP, so never expose it directly to a
 network.** It listens on `127.0.0.1` and needs a TLS proxy in front of it. With
 `--container-network` it listens on the container network, so do not publish it.
-See [Send events to another machine](#send-events-to-another-machine) for the
-app side.
+The [remote collector guide](docs/remote-collector.md) covers the full setup.
 
 Events can carry a `sent_at` time up to five minutes ahead of the collector's
 clock, so a small clock difference does not hold up an app's queue. Later times
