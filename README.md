@@ -644,6 +644,10 @@ python -m examples.slack_pilot_receiver --port 8767 --db slack-pilot-delivery.sq
 Use a fictional staging alert and open its private link on the collector host.
 The relay records Slack confirmation before returning success to WhyFlagged.
 A repeat of a confirmed message ID returns success without sending another
-Slack message. If Slack's response is uncertain, the relay leaves the message
-unconfirmed and does not repost it. Check the staging channel for the reminder
-ID before taking any manual recovery action.
+Slack message. If the relay cannot connect to Slack, or Slack rejects the
+message with an error, WhyFlagged retries about every five seconds until it is
+delivered or acknowledged. If the outcome is uncertain, such as a timeout after
+sending or a 502 or 504 gateway error, the relay leaves the message unconfirmed
+and does not repost it. Check the staging channel for the reminder ID before
+taking any manual recovery action. The relay database is readable only by its
+owner.

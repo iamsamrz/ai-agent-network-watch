@@ -3,7 +3,7 @@ from argparse import ArgumentParser
 from contextlib import closing
 from hmac import compare_digest
 from http.client import HTTPSConnection, HTTPException
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
@@ -15,6 +15,16 @@ WEBHOOK_PATH = re.compile(r"/services/[A-Za-z0-9]+/[A-Za-z0-9]+/[A-Za-z0-9]+")
 INCIDENT_PATH = re.compile(r"/incidents/[1-9][0-9]{0,17}")
 
 
+class NotPosted(Exception):
+    """Slack definitely did not post the message, so it is safe to send again."""
+
+
+def slack_text(value):
+    """Escape Slack control characters and keep each field on one line."""
+    value = " ".join(value.split())
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def slack_sender(url):
     address = urlsplit(url)
     if (address.scheme != "https" or address.netloc != "hooks.slack.com"
@@ -22,20 +32,27 @@ def slack_sender(url):
         raise ValueError("Configure a channel-scoped Slack incoming webhook URL.")
 
     def send(payload):
-        # Plain text formatting keeps incident fields from creating mentions.
+        # Escaping keeps incident fields from creating mentions or links.
         message = {
             "text": (
-                f'WhyFlagged staging reminder: {payload["tool"]}\n'
-                f'App: {payload["app"]}\nReviewer: {payload["reviewer"]}\n'
-                f'Previous decision: {payload["prior_decision"]}\n'
+                f'WhyFlagged staging reminder: {slack_text(payload["tool"])}\n'
+                f'App: {slack_text(payload["app"])}\nReviewer: {slack_text(payload["reviewer"])}\n'
+                f'Previous decision: {slack_text(payload["prior_decision"])}\n'
                 f'Open private incident on the collector host: {payload["incident_url"]}\n'
                 f'Reminder ID: {payload["id"]}'
             ),
             "mrkdwn": False, "unfurl_links": False, "unfurl_media": False,
         }
         with closing(HTTPSConnection("hooks.slack.com", timeout=2)) as client:
+            try:
+                client.connect()
+            except OSError as error:
+                raise NotPosted from error
             client.request("POST", address.path, json.dumps(message), {"Content-Type": "application/json"})
             with client.getresponse() as response:
+                # A gateway error can hide a message that Slack did post.
+                if response.status >= 400 and response.status not in (502, 504):
+                    raise NotPosted
                 return response.status == 200 and response.read(32).strip() == b"ok"
 
     return send
@@ -45,6 +62,9 @@ class Relay:
     def __init__(self, database, send):
         self.database = database
         self.send = send
+        # Reminders name reviewers and decisions, so keep the file private.
+        os.close(os.open(database, os.O_CREAT | os.O_RDWR, 0o600))
+        os.chmod(database, 0o600)
         with closing(sqlite3.connect(database)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS slack_delivery (
                 id TEXT PRIMARY KEY, payload TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0
@@ -63,10 +83,15 @@ class Relay:
                 if existing != body:
                     return 409
                 return 204 if confirmed else 503
-        # Commit the reservation before sending. If Slack's response is lost,
-        # leave it unconfirmed for channel reconciliation and never post blindly.
+        # Commit the reservation before sending. Release it only when Slack
+        # definitely did not post. If the outcome is unknown, leave it unconfirmed
+        # for channel reconciliation and never post blindly.
         try:
             confirmed = self.send(payload)
+        except NotPosted:
+            with closing(sqlite3.connect(self.database)) as db, db:
+                db.execute("DELETE FROM slack_delivery WHERE id = ? AND confirmed = 0", (key,))
+            return 503
         except (OSError, HTTPException):
             confirmed = False
         if not confirmed:
@@ -77,6 +102,8 @@ class Relay:
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 5  # Drop connections that stop sending.
+
     def do_POST(self):
         if self.path != "/incidents":
             return self.finish_response(404)
@@ -88,7 +115,6 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get("Transfer-Encoding")
                 or self.headers.get_content_type() != "application/json"):
             return self.finish_response(400)
-        self.connection.settimeout(5)
         try:
             payload = json.loads(self.rfile.read(int(length)))
             if not isinstance(payload, dict) or payload.get("type") != "unacknowledged_recurrence":
@@ -101,7 +127,7 @@ class Handler(BaseHTTPRequestHandler):
                     or incident.scheme != "http" or not re.fullmatch(r"127\.0\.0\.1:[0-9]{1,5}", incident.netloc)
                     or not INCIDENT_PATH.fullmatch(incident.path) or incident.query or incident.fragment != "collector"):
                 return self.finish_response(400)
-        except (ValueError, TimeoutError):
+        except (OSError, ValueError):
             return self.finish_response(400)
         try:
             status = self.server.relay.deliver(payload)
@@ -113,6 +139,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+
+def make_server(port, token, database, send):
+    # A thread per connection stops an idle client from blocking reminders.
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.authorization = f"Bearer {token}".encode("ascii")
+    server.relay = Relay(database, send)
+    return server
 
 
 def main():
@@ -127,9 +161,7 @@ def main():
         sender = slack_sender(os.environ.get("WHYFLAGGED_SLACK_WEBHOOK_URL", ""))
     except ValueError as error:
         parser.error(str(error))
-    with HTTPServer(("127.0.0.1", args.port), Handler) as server:
-        server.authorization = f"Bearer {token}".encode("ascii")
-        server.relay = Relay(args.db, sender)
+    with make_server(args.port, token, args.db, sender) as server:
         server.serve_forever()
 
 
